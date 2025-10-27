@@ -1,20 +1,78 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { mockPestRequests, mockMeetings, mockInvoices } from "@/lib/mock-data"
-import { FileText, CheckCircle, CreditCard, AlertCircle } from "lucide-react"
-import type { MockUser } from "@/lib/mock-auth"
+"use client"
 
-export function AdminDashboard({ user }: { user: MockUser }) {
-  const totalRequests = mockPestRequests.length
-  const pendingApprovals = mockPestRequests.filter(
-    (r) => r.requestStatus === "submitted" || r.requestStatus === "hod_review" || r.requestStatus === "director_review",
-  ).length
-  const activeInvoices = mockInvoices.filter((i) => i.paymentStatus === "pending").length
-  const overdueInvoices = mockInvoices.filter((i) => i.paymentStatus === "overdue").length
+import { useEffect, useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { FileText, CheckCircle, CreditCard, AlertCircle } from "lucide-react"
+import { useAuth } from "@/lib/auth-context"
+
+interface DashboardStats {
+  totalRequests: number
+  pendingApprovals: number
+  activeInvoices: number
+  overdueInvoices: number
+}
+
+interface RecentRequest {
+  id: string
+  request_number: string
+  client_name: string
+  status: string
+  created_at: string
+}
+
+export function AdminDashboard() {
+  const { user } = useAuth()
+  const [stats, setStats] = useState<DashboardStats>({
+    totalRequests: 0,
+    pendingApprovals: 0,
+    activeInvoices: 0,
+    overdueInvoices: 0,
+  })
+  const [recentRequests, setRecentRequests] = useState<RecentRequest[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        // Fetch real statistics from API
+        const [requestsRes, invoicesRes] = await Promise.all([fetch("/api/pest-requests"), fetch("/api/invoices")])
+
+        if (requestsRes.ok && invoicesRes.ok) {
+          const requestsData = await requestsRes.json()
+          const invoicesData = await invoicesRes.json()
+
+          const requests = requestsData.requests || []
+          const invoices = invoicesData.invoices || []
+
+          setStats({
+            totalRequests: requests.length,
+            pendingApprovals: requests.filter(
+              (r: any) => r.status === "submitted" || r.status === "pending" || r.status === "under_review",
+            ).length,
+            activeInvoices: invoices.filter((i: any) => i.status === "pending" || i.status === "sent").length,
+            overdueInvoices: invoices.filter((i: any) => i.status === "overdue").length,
+          })
+
+          setRecentRequests(requests.slice(0, 5))
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [])
+
+  if (!user) {
+    return null
+  }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold tracking-tight">Welcome back, {user.name}!</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Welcome back, {user.full_name}!</h1>
         <p className="text-muted-foreground">Here's what's happening with your system today.</p>
       </div>
 
@@ -26,7 +84,7 @@ export function AdminDashboard({ user }: { user: MockUser }) {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalRequests}</div>
+            <div className="text-2xl font-bold">{loading ? "..." : stats.totalRequests}</div>
             <p className="text-xs text-muted-foreground">All pest service requests</p>
           </CardContent>
         </Card>
@@ -37,7 +95,7 @@ export function AdminDashboard({ user }: { user: MockUser }) {
             <CheckCircle className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{pendingApprovals}</div>
+            <div className="text-2xl font-bold">{loading ? "..." : stats.pendingApprovals}</div>
             <p className="text-xs text-muted-foreground">Awaiting review</p>
           </CardContent>
         </Card>
@@ -48,7 +106,7 @@ export function AdminDashboard({ user }: { user: MockUser }) {
             <CreditCard className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{activeInvoices}</div>
+            <div className="text-2xl font-bold">{loading ? "..." : stats.activeInvoices}</div>
             <p className="text-xs text-muted-foreground">Pending payment</p>
           </CardContent>
         </Card>
@@ -59,67 +117,47 @@ export function AdminDashboard({ user }: { user: MockUser }) {
             <AlertCircle className="h-4 w-4 text-destructive" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-destructive">{overdueInvoices}</div>
+            <div className="text-2xl font-bold text-destructive">{loading ? "..." : stats.overdueInvoices}</div>
             <p className="text-xs text-muted-foreground">Requires attention</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Recent Activity */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Requests</CardTitle>
-          </CardHeader>
-          <CardContent>
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent Requests</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="text-center py-8 text-muted-foreground">Loading requests...</div>
+          ) : recentRequests.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">No requests found</div>
+          ) : (
             <div className="space-y-4">
-              {mockPestRequests.slice(0, 3).map((request) => (
+              {recentRequests.map((request) => (
                 <div key={request.id} className="flex items-center justify-between border-b pb-3 last:border-0">
                   <div>
-                    <p className="font-medium">{request.clientName}</p>
-                    <p className="text-sm text-muted-foreground">{request.requestNumber}</p>
+                    <p className="font-medium">{request.client_name || "Unknown Client"}</p>
+                    <p className="text-sm text-muted-foreground">{request.request_number}</p>
                   </div>
                   <span
                     className={`rounded-full px-2 py-1 text-xs font-medium ${
-                      request.requestStatus === "approved"
-                        ? "bg-success/10 text-success"
-                        : request.requestStatus === "submitted"
-                          ? "bg-warning/10 text-warning"
-                          : "bg-info/10 text-info"
+                      request.status === "approved"
+                        ? "bg-green-100 text-green-700"
+                        : request.status === "submitted" || request.status === "pending"
+                          ? "bg-yellow-100 text-yellow-700"
+                          : "bg-blue-100 text-blue-700"
                     }`}
                   >
-                    {request.requestStatus.replace("_", " ")}
+                    {request.status.replace("_", " ")}
                   </span>
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Upcoming Meetings</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {mockMeetings
-                .filter((m) => m.status === "yet_to_start")
-                .slice(0, 3)
-                .map((meeting) => (
-                  <div key={meeting.id} className="flex items-center justify-between border-b pb-3 last:border-0">
-                    <div>
-                      <p className="font-medium">{meeting.department}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {meeting.meetingDate} at {meeting.meetingTime}
-                      </p>
-                    </div>
-                    <span className="text-sm font-medium">{meeting.numberOfParticipants} people</span>
-                  </div>
-                ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

@@ -15,7 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Plus, Edit, Trash2, Loader2 } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Plus, Edit, Trash2, Loader2, Database } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 
@@ -33,6 +34,7 @@ export default function LookupDataPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("chemicals")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<any | null>(null)
+  const [showRLSAlert, setShowRLSAlert] = useState(false)
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -65,6 +67,14 @@ export default function LookupDataPage() {
         fetch("/api/lookup/locations"),
         fetch("/api/admin/lookup/clients"),
       ])
+
+      if (
+        [chemicalsRes, ranksRes, servicesRes, departmentsRes, locationsRes, clientsRes].some(
+          (res) => res.status === 403,
+        )
+      ) {
+        setShowRLSAlert(true)
+      }
 
       const [chemicalsData, ranksData, servicesData, departmentsData, locationsData, clientsData] = await Promise.all([
         chemicalsRes.json(),
@@ -314,6 +324,31 @@ export default function LookupDataPage() {
         <h1 className="text-3xl font-bold text-foreground">Lookup Data Management</h1>
         <p className="text-muted-foreground">Manage system lookup data and reference values</p>
       </div>
+
+      {showRLSAlert && (
+        <Alert variant="destructive">
+          <Database className="h-4 w-4" />
+          <AlertTitle>Database Permissions Setup Required</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              The database Row Level Security (RLS) policies need to be configured to allow users to access their
+              profiles after login.
+            </p>
+            <p className="font-semibold">To fix the login loop issue:</p>
+            <ol className="list-decimal list-inside space-y-1 ml-2">
+              <li>Navigate to the Scripts section below</li>
+              <li>
+                Find and run the script:{" "}
+                <code className="bg-destructive/20 px-1 py-0.5 rounded">24-fix-user-profiles-rls.sql</code>
+              </li>
+              <li>This will create the necessary permissions for users to access their profiles</li>
+            </ol>
+            <Button variant="outline" size="sm" className="mt-2 bg-transparent" onClick={() => setShowRLSAlert(false)}>
+              Dismiss
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>

@@ -52,6 +52,24 @@ export default function LandingPage() {
   const [showErrorDetails, setShowErrorDetails] = useState(false)
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const error = params.get("error")
+
+    if (error === "profile_access_denied") {
+      toast({
+        title: "Database Permission Error",
+        description:
+          "Unable to load your profile due to database permissions. Please ask your administrator to run the RLS setup script (24-fix-user-profiles-rls.sql) from the admin lookup page.",
+        variant: "destructive",
+        duration: 15000,
+      })
+
+      // Clear the error from URL
+      window.history.replaceState({}, "", "/")
+    }
+  }, [toast])
+
+  useEffect(() => {
     if (activeTab === "register") {
       fetchLookupData()
     }
@@ -166,6 +184,11 @@ export default function LandingPage() {
       const data = await response.json()
 
       if (response.ok) {
+        toast({
+          title: "Login Successful",
+          description: "Redirecting to your dashboard...",
+        })
+
         if (data.warnings) {
           toast({
             title: "Login Successful (with warnings)",

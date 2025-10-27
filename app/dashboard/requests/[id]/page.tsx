@@ -13,9 +13,18 @@ import { useToast } from "@/hooks/use-toast"
 export default function RequestDetailPage() {
   const params = useParams()
   const { toast } = useToast()
+
+  console.log("[v0] RequestDetailPage rendering for id:", params.id)
+
+  if (params.id === "new") {
+    console.log('[v0] RequestDetailPage: Detected "new" as id, this should not happen!')
+    return null
+  }
+
   const request = mockRequests.find((r) => r.id === params.id)
 
   if (!request) {
+    console.log("[v0] RequestDetailPage: Request not found for id:", params.id)
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">

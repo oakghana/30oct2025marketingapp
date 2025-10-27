@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Search, Eye, Plus, CheckCircle2, Circle, Clock } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
+import { useAuth } from "@/lib/auth-context"
 
 export default function PestRequestsPage() {
   const [searchTerm, setSearchTerm] = useState("")
@@ -18,25 +19,23 @@ export default function PestRequestsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [requests, setRequests] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [user, setUser] = useState<any>(null)
   const { toast } = useToast()
-
-  useEffect(() => {
-    const userRole = localStorage.getItem("mockUserRole")
-    const userId = localStorage.getItem("mockUserId")
-    setUser({ role: userRole, id: userId })
-  }, [])
+  const { user } = useAuth()
 
   useEffect(() => {
     async function fetchRequests() {
       if (!user) return
 
       try {
-        const response = await fetch(`/api/pest-requests?userId=${user.id}&userRole=${user.role}`)
+        console.log("[v0] Fetching pest requests for user:", user.id, "role:", user.role_name)
+        const response = await fetch(`/api/pest-requests?userId=${user.id}&userRole=${user.role_name}`)
         const result = await response.json()
 
         if (result.success) {
+          console.log("[v0] Loaded", result.data.length, "pest requests")
           setRequests(result.data)
+        } else {
+          throw new Error(result.error || "Failed to load requests")
         }
       } catch (error) {
         console.error("[v0] Error fetching pest requests:", error)
@@ -51,7 +50,7 @@ export default function PestRequestsPage() {
     }
 
     fetchRequests()
-  }, [user])
+  }, [user, toast])
 
   const filteredRequests = requests.filter((request) => {
     const matchesSearch =
@@ -134,7 +133,7 @@ export default function PestRequestsPage() {
             View and track pest control service requests through the entire workflow
           </p>
         </div>
-        <Link href="/dashboard/requests/new?type=pest-control">
+        <Link href="/dashboard/pest-requests/new">
           <Button>
             <Plus className="mr-2 h-4 w-4" />
             Add A Pest Request

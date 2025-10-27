@@ -1,11 +1,10 @@
 "use client"
 
 import type React from "react"
-
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import Link from "next/link"
-import { getMockUser, clearMockUser, getRoleDisplayName, type MockUser } from "@/lib/mock-auth"
+import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -18,17 +17,18 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   LayoutDashboard,
-  FileText,
   CheckSquare,
   Mail,
   CreditCard,
   DollarSign,
-  Users,
   Settings,
   LogOut,
   Menu,
   X,
   Building2,
+  Bug,
+  Calendar,
+  CarIcon as CardIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -44,77 +44,107 @@ const navItems: NavItem[] = [
     label: "Dashboard",
     href: "/dashboard",
     icon: LayoutDashboard,
-    roles: ["admin", "director", "hod", "marketing", "accounts", "staff", "client"],
+    roles: [
+      "admin",
+      "director",
+      "hod",
+      "marketing-head",
+      "marketing-staff",
+      "regional-marketing",
+      "regional-accounts",
+      "accounts",
+      "staff",
+      "non-staff",
+    ],
   },
   {
-    label: "Requests",
-    href: "/dashboard/requests",
-    icon: FileText,
-    roles: ["admin", "director", "hod", "marketing", "staff", "client"],
+    label: "Pest Requests",
+    href: "/dashboard/pest-requests",
+    icon: Bug,
+    roles: [
+      "admin",
+      "director",
+      "hod",
+      "marketing-head",
+      "marketing-staff",
+      "regional-marketing",
+      "accounts",
+      "staff",
+      "non-staff",
+    ],
+  },
+  {
+    label: "Meeting Requests",
+    href: "/dashboard/meeting-requests",
+    icon: Calendar,
+    roles: ["admin", "director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
+  },
+  {
+    label: "Business Cards",
+    href: "/dashboard/card-requests",
+    icon: CardIcon,
+    roles: ["admin", "director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
   },
   {
     label: "Approvals",
     href: "/dashboard/approvals",
     icon: CheckSquare,
-    roles: ["admin", "director", "hod"],
-  },
-  {
-    label: "Meetings",
-    href: "/dashboard/meetings",
-    icon: Users,
-    roles: ["admin", "staff"],
+    roles: ["admin", "director", "hod", "marketing-head"],
   },
   {
     label: "Invoices",
     href: "/dashboard/invoices",
     icon: CreditCard,
-    roles: ["admin", "accounts", "director"],
+    roles: ["admin", "accounts", "regional-accounts", "director"],
   },
   {
     label: "Payments",
     href: "/dashboard/payments",
     icon: DollarSign,
-    roles: ["admin", "accounts", "director"],
+    roles: ["admin", "accounts", "regional-accounts", "director"],
   },
   {
     label: "Communications",
     href: "/dashboard/communications",
     icon: Mail,
-    roles: ["admin", "marketing", "accounts"],
+    roles: ["admin", "marketing-head", "marketing-staff", "accounts"],
   },
   {
-    label: "Settings",
-    href: "/dashboard/settings",
+    label: "Admin",
+    href: "/dashboard/admin",
     icon: Settings,
     roles: ["admin"],
   },
 ]
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<MockUser | null>(null)
+  const { user, loading, signOut } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
 
   useEffect(() => {
-    const mockUser = getMockUser()
-    if (!mockUser) {
+    if (!loading && !user) {
       router.push("/")
-    } else {
-      setUser(mockUser)
     }
-  }, [router])
+  }, [user, loading, router])
 
-  const handleLogout = () => {
-    clearMockUser()
-    router.push("/")
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    )
   }
 
   if (!user) {
     return null
   }
 
-  const filteredNavItems = navItems.filter((item) => item.roles.includes(user.role))
+  const filteredNavItems = navItems.filter((item) => item.roles.includes(user.role_name))
 
   const getInitials = (name: string) => {
     return name
@@ -153,7 +183,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           <nav className="flex-1 space-y-1 overflow-y-auto p-4">
             {filteredNavItems.map((item) => {
               const Icon = item.icon
-              const isActive = pathname === item.href
+              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
               return (
                 <Link
                   key={item.href}
@@ -177,11 +207,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           <div className="border-t border-secondary-foreground/10 p-4">
             <div className="flex items-center gap-3 rounded-lg bg-secondary-foreground/5 p-3">
               <Avatar className="h-10 w-10">
-                <AvatarFallback className="bg-primary text-primary-foreground">{getInitials(user.name)}</AvatarFallback>
+                <AvatarFallback className="bg-primary text-primary-foreground">
+                  {getInitials(user.full_name)}
+                </AvatarFallback>
               </Avatar>
               <div className="flex-1 overflow-hidden">
-                <p className="truncate text-sm font-medium">{user.name}</p>
-                <p className="truncate text-xs text-secondary-foreground/70">{getRoleDisplayName(user.role)}</p>
+                <p className="truncate text-sm font-medium">{user.full_name}</p>
+                <p className="truncate text-xs text-secondary-foreground/70">{user.role_display_name}</p>
               </div>
             </div>
           </div>
@@ -198,9 +230,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </Button>
             <div>
               <h2 className="text-lg font-semibold text-foreground">
-                {navItems.find((item) => item.href === pathname)?.label || "Dashboard"}
+                {navItems.find((item) => pathname.startsWith(item.href))?.label || "Dashboard"}
               </h2>
-              <p className="text-xs text-muted-foreground">{user.department}</p>
+              <p className="text-xs text-muted-foreground">{user.department_name || user.role_display_name}</p>
             </div>
           </div>
 
@@ -209,21 +241,21 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               <Button variant="ghost" className="gap-2">
                 <Avatar className="h-8 w-8">
                   <AvatarFallback className="bg-primary text-xs text-primary-foreground">
-                    {getInitials(user.name)}
+                    {getInitials(user.full_name)}
                   </AvatarFallback>
                 </Avatar>
-                <span className="hidden md:inline">{user.name}</span>
+                <span className="hidden md:inline">{user.full_name}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuLabel>
                 <div>
-                  <p className="font-medium">{user.name}</p>
+                  <p className="font-medium">{user.full_name}</p>
                   <p className="text-xs text-muted-foreground">{user.email}</p>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout}>
+              <DropdownMenuItem onClick={signOut}>
                 <LogOut className="mr-2 h-4 w-4" />
                 Logout
               </DropdownMenuItem>

@@ -1,47 +1,50 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { AdminDashboard } from "@/components/dashboard/admin-dashboard"
+import { useAuth } from "@/lib/auth-context"
+import { AdminDashboard } from "@/components/dashboards/admin-dashboard"
 import { DirectorDashboard } from "@/components/dashboard/director-dashboard"
 import { HODDashboard } from "@/components/dashboard/hod-dashboard"
 import { MarketingDashboard } from "@/components/dashboard/marketing-dashboard"
-import { AccountsDashboard } from "@/components/dashboard/accounts-dashboard"
+import { AccountsDashboard } from "@/components/dashboards/accounts-dashboard"
 import { StaffDashboard } from "@/components/dashboard/staff-dashboard"
-import { ClientDashboard } from "@/components/dashboard/client-dashboard"
+import { ClientDashboard } from "@/components/dashboards/client-dashboard"
 
 export default function DashboardPage() {
-  const [userRole, setUserRole] = useState<string | null>(null)
-  const router = useRouter()
+  const { user, loading } = useAuth()
 
-  useEffect(() => {
-    const role = localStorage.getItem("mockUserRole")
-    if (!role) {
-      router.push("/")
-    } else {
-      setUserRole(role)
-    }
-  }, [router])
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading dashboard...</p>
+        </div>
+      </div>
+    )
+  }
 
-  if (!userRole) {
+  if (!user) {
     return null
   }
 
   const renderDashboard = () => {
-    switch (userRole) {
+    switch (user.role_name) {
       case "admin":
         return <AdminDashboard />
       case "director":
         return <DirectorDashboard />
       case "hod":
         return <HODDashboard />
-      case "marketing":
+      case "marketing-head":
+      case "marketing-staff":
+      case "regional-marketing":
         return <MarketingDashboard />
       case "accounts":
+      case "regional-accounts":
         return <AccountsDashboard />
       case "staff":
         return <StaffDashboard />
-      case "client":
+      case "non-staff":
         return <ClientDashboard />
       default:
         return <StaffDashboard />

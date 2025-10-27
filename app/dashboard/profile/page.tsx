@@ -1,56 +1,75 @@
 "use client"
 
-import type React from "react"
-
 import { useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { User, Mail, Building2, Award as IdCard, Lock, Upload, LogOut } from "lucide-react"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { User, Mail, Building2, Award as IdCard, Lock, LogOut, MapPin } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { getCurrentUser } from "@/lib/mock-auth"
+import { useAuth } from "@/lib/auth-context"
+import { useToast } from "@/hooks/use-toast"
 
 export default function ProfilePage() {
   const router = useRouter()
-  const user = getCurrentUser()
+  const { user, signOut } = useAuth()
+  const { toast } = useToast()
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
-  const [profileImage, setProfileImage] = useState<string | null>(null)
+  const [changingPassword, setChangingPassword] = useState(false)
 
-  const handlePasswordChange = () => {
+  const handlePasswordChange = async () => {
     if (newPassword !== confirmPassword) {
-      alert("Passwords do not match!")
+      toast({
+        title: "Error",
+        description: "Passwords do not match!",
+        variant: "destructive",
+      })
       return
     }
     if (newPassword.length < 6) {
-      alert("Password must be at least 6 characters long")
+      toast({
+        title: "Error",
+        description: "Password must be at least 6 characters long",
+        variant: "destructive",
+      })
       return
     }
-    // In a real app, this would call an API
-    alert("Password changed successfully!")
-    setNewPassword("")
-    setConfirmPassword("")
-  }
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      if (file.size > 1024 * 1024) {
-        alert("File size should not exceed 1MB")
-        return
+    setChangingPassword(true)
+    try {
+      const response = await fetch(`/api/users/${user?.id}/password`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword }),
+      })
+
+      const result = await response.json()
+
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: "Password changed successfully!",
+        })
+        setNewPassword("")
+        setConfirmPassword("")
+      } else {
+        throw new Error(result.error || "Failed to change password")
       }
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setProfileImage(reader.result as string)
-      }
-      reader.readAsDataURL(file)
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to change password",
+        variant: "destructive",
+      })
+    } finally {
+      setChangingPassword(false)
     }
   }
 
-  const handleSignOut = () => {
-    localStorage.removeItem("mockUserRole")
+  const handleSignOut = async () => {
+    await signOut()
     router.push("/")
   }
 
@@ -60,6 +79,18 @@ export default function ProfilePage() {
       .map((n) => n[0])
       .join("")
       .toUpperCase()
+      .slice(0, 2)
+  }
+
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading profile...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -81,27 +112,17 @@ export default function ProfilePage() {
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle>Profile Picture</CardTitle>
-            <CardDescription>Update your display picture (Max 1MB)</CardDescription>
+            <CardDescription>Your account avatar</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex justify-center">
               <Avatar className="h-32 w-32">
-                <AvatarImage src={profileImage || undefined} />
                 <AvatarFallback className="text-2xl bg-primary text-primary-foreground">
-                  {getInitials(user.name)}
+                  {getInitials(user.full_name)}
                 </AvatarFallback>
               </Avatar>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="picture" className="cursor-pointer">
-                <div className="flex items-center justify-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground">
-                  <Upload className="h-4 w-4" />
-                  Choose File
-                </div>
-                <Input id="picture" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-              </Label>
-              <p className="text-xs text-muted-foreground text-center">JPG, PNG or GIF (Max 1MB)</p>
-            </div>
+            <p className="text-sm text-muted-foreground text-center">{user.full_name}</p>
           </CardContent>
         </Card>
 
@@ -112,20 +133,11 @@ export default function ProfilePage() {
             <CardDescription>Your account details and information</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="firstName">First Name</Label>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input id="firstName" value={user.name.split(" ")[0]} className="pl-9" readOnly />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="lastName">Last Name</Label>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input id="lastName" value={user.name.split(" ").slice(1).join(" ")} className="pl-9" readOnly />
-                </div>
+            <div className="space-y-2">
+              <Label htmlFor="fullName">Full Name</Label>
+              <div className="relative">
+                <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input id="fullName" value={user.full_name} className="pl-9" readOnly />
               </div>
             </div>
 
@@ -139,25 +151,42 @@ export default function ProfilePage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
+                <Label htmlFor="role">Role</Label>
+                <div className="relative">
+                  <Building2 className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Input id="role" value={user.role_display_name} className="pl-9" readOnly />
+                </div>
+              </div>
+              {user.staff_number && (
+                <div className="space-y-2">
+                  <Label htmlFor="staffNumber">Staff Number</Label>
+                  <div className="relative">
+                    <IdCard className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                    <Input id="staffNumber" value={user.staff_number} className="pl-9" readOnly />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {user.department_name && (
+              <div className="space-y-2">
                 <Label htmlFor="department">Department</Label>
                 <div className="relative">
                   <Building2 className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input id="department" value={user.role.toUpperCase()} className="pl-9" readOnly />
+                  <Input id="department" value={user.department_name} className="pl-9" readOnly />
                 </div>
               </div>
+            )}
+
+            {user.location_name && (
               <div className="space-y-2">
-                <Label htmlFor="staffNumber">Staff Number</Label>
+                <Label htmlFor="location">Location</Label>
                 <div className="relative">
-                  <IdCard className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="staffNumber"
-                    value={`STF-${Math.floor(Math.random() * 10000)}`}
-                    className="pl-9"
-                    readOnly
-                  />
+                  <MapPin className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Input id="location" value={user.location_name} className="pl-9" readOnly />
                 </div>
               </div>
-            </div>
+            )}
 
             <div className="pt-4">
               <p className="text-xs text-muted-foreground">
@@ -206,8 +235,8 @@ export default function ProfilePage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Button onClick={handlePasswordChange} disabled={!newPassword || !confirmPassword}>
-              Change Password
+            <Button onClick={handlePasswordChange} disabled={!newPassword || !confirmPassword || changingPassword}>
+              {changingPassword ? "Changing..." : "Change Password"}
             </Button>
             <p className="text-xs text-muted-foreground">Password must be at least 6 characters long</p>
           </div>

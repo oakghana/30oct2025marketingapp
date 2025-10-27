@@ -203,6 +203,28 @@ export default function EditUserPage() {
     }
   }
 
+  const selectedRole = roles.find((r) => r.id.toString() === formData.role_id)
+  const isNonStaffRole = selectedRole?.name === "non-staff"
+
+  const handleRoleChange = (value: string) => {
+    const role = roles.find((r) => r.id.toString() === value)
+    const isNonStaff = role?.name === "non-staff"
+
+    if (isNonStaff) {
+      // Clear staff-specific fields when non-staff is selected
+      setFormData({
+        ...formData,
+        role_id: value,
+        department_id: "",
+        location_id: "",
+        rank: "",
+        staff_number: "",
+      })
+    } else {
+      setFormData({ ...formData, role_id: value })
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex h-[400px] items-center justify-center">
@@ -265,83 +287,8 @@ export default function EditUserPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="staff_number">Staff Number</Label>
-                <Input
-                  id="staff_number"
-                  value={formData.staff_number}
-                  onChange={(e) => setFormData({ ...formData, staff_number: e.target.value })}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="department">Department</Label>
-                <SearchableSelect
-                  items={departments.map((dept) => ({
-                    id: dept.id,
-                    name: dept.name,
-                    description: dept.description,
-                  }))}
-                  value={formData.department_id}
-                  onValueChange={(value) => setFormData({ ...formData, department_id: value })}
-                  placeholder="Select department"
-                  searchPlaceholder="Search departments..."
-                  emptyText="No department found."
-                  allowAdd={true}
-                  addLabel="Add new department"
-                  lookupType="departments"
-                  onItemAdded={refetchLookupData}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="location">Location</Label>
-                <SearchableSelect
-                  items={locations.map((loc) => ({
-                    id: loc.id,
-                    name: loc.name,
-                    region: loc.region,
-                  }))}
-                  value={formData.location_id}
-                  onValueChange={(value) => setFormData({ ...formData, location_id: value })}
-                  placeholder="Select location"
-                  searchPlaceholder="Search locations..."
-                  emptyText="No location found."
-                  allowAdd={true}
-                  addLabel="Add new location"
-                  lookupType="locations"
-                  onItemAdded={refetchLookupData}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="rank">Rank</Label>
-                <SearchableSelect
-                  items={ranks.map((rank) => ({
-                    id: rank.id,
-                    name: rank.name,
-                  }))}
-                  value={formData.rank}
-                  onValueChange={(value) => {
-                    const selectedRank = ranks.find((r) => r.id.toString() === value)
-                    setFormData({ ...formData, rank: selectedRank?.name || value })
-                  }}
-                  placeholder="Select rank"
-                  searchPlaceholder="Search ranks..."
-                  emptyText="No rank found."
-                  allowAdd={true}
-                  addLabel="Add new rank"
-                  lookupType="ranks"
-                  onItemAdded={refetchLookupData}
-                />
-              </div>
-
-              <div className="space-y-2">
                 <Label htmlFor="role">Role *</Label>
-                <Select
-                  value={formData.role_id}
-                  onValueChange={(value) => setFormData({ ...formData, role_id: value })}
-                  required
-                >
+                <Select value={formData.role_id} onValueChange={handleRoleChange} required>
                   <SelectTrigger>
                     <SelectValue placeholder="Select role" />
                   </SelectTrigger>
@@ -353,7 +300,87 @@ export default function EditUserPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {isNonStaffRole && (
+                  <p className="text-xs text-muted-foreground">
+                    Non-staff users can only submit pest control requests. Staff-specific fields are hidden.
+                  </p>
+                )}
               </div>
+
+              {!isNonStaffRole && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="staff_number">Staff Number</Label>
+                    <Input
+                      id="staff_number"
+                      value={formData.staff_number}
+                      onChange={(e) => setFormData({ ...formData, staff_number: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="department">Department</Label>
+                    <SearchableSelect
+                      items={departments.map((dept) => ({
+                        id: dept.id,
+                        name: dept.name,
+                        description: dept.description,
+                      }))}
+                      value={formData.department_id}
+                      onValueChange={(value) => setFormData({ ...formData, department_id: value })}
+                      placeholder="Select department"
+                      searchPlaceholder="Search departments..."
+                      emptyText="No department found."
+                      allowAdd={true}
+                      addLabel="Add new department"
+                      lookupType="departments"
+                      onItemAdded={refetchLookupData}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="location">Location</Label>
+                    <SearchableSelect
+                      items={locations.map((loc) => ({
+                        id: loc.id,
+                        name: loc.name,
+                        region: loc.region,
+                      }))}
+                      value={formData.location_id}
+                      onValueChange={(value) => setFormData({ ...formData, location_id: value })}
+                      placeholder="Select location"
+                      searchPlaceholder="Search locations..."
+                      emptyText="No location found."
+                      allowAdd={true}
+                      addLabel="Add new location"
+                      lookupType="locations"
+                      onItemAdded={refetchLookupData}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="rank">Rank</Label>
+                    <SearchableSelect
+                      items={ranks.map((rank) => ({
+                        id: rank.id,
+                        name: rank.name,
+                      }))}
+                      value={formData.rank}
+                      onValueChange={(value) => {
+                        const selectedRank = ranks.find((r) => r.id.toString() === value)
+                        setFormData({ ...formData, rank: selectedRank?.name || value })
+                      }}
+                      placeholder="Select rank"
+                      searchPlaceholder="Search ranks..."
+                      emptyText="No rank found."
+                      allowAdd={true}
+                      addLabel="Add new rank"
+                      lookupType="ranks"
+                      onItemAdded={refetchLookupData}
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="status">Status</Label>

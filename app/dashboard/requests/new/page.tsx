@@ -10,32 +10,50 @@ import Link from "next/link"
 import { PestControlForm } from "@/components/requests/pest-control-form"
 import { MeetingForm } from "@/components/requests/meeting-form"
 import { BusinessCardForm } from "@/components/requests/business-card-form"
-import { getCurrentUser } from "@/lib/mock-auth"
+import { useAuth } from "@/lib/auth-context"
 
 export default function NewRequestPage() {
+  console.log("[v0] NewRequestPage rendering")
+
   const router = useRouter()
   const searchParams = useSearchParams()
   const [activeTab, setActiveTab] = useState("pest-control")
-  const [userRole, setUserRole] = useState<string | null>(null)
+  const { user, loading } = useAuth()
 
   useEffect(() => {
-    const user = getCurrentUser()
-    setUserRole(user?.role || null)
-
-    // Set active tab from URL parameter if provided
+    console.log("[v0] NewRequestPage mounted, user:", user?.email, "loading:", loading)
     const type = searchParams.get("type")
     if (type) {
       setActiveTab(type)
     }
-  }, [searchParams])
+  }, [searchParams, user, loading])
 
-  const isClient = userRole === "client"
+  if (loading) {
+    console.log("[v0] NewRequestPage: Still loading user...")
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!user) {
+    console.log("[v0] NewRequestPage: No user found, redirecting...")
+    router.push("/")
+    return null
+  }
+
+  const isNonStaff = user?.role_name === "non-staff"
+  console.log("[v0] NewRequestPage: Rendering form for user role:", user.role_name)
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <Link href="/dashboard/requests">
+        <Link href={isNonStaff ? "/dashboard/pest-requests" : "/dashboard/my-requests"}>
           <Button variant="ghost" size="icon">
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -50,10 +68,14 @@ export default function NewRequestPage() {
       <Card>
         <CardHeader>
           <CardTitle>Select Request Type</CardTitle>
-          <CardDescription>Choose the type of service you need</CardDescription>
+          <CardDescription>
+            {isNonStaff
+              ? "As a non-staff user, you can only submit pest control requests"
+              : "Choose the type of service you need"}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          {isClient ? (
+          {isNonStaff ? (
             <div className="mt-6">
               <PestControlForm />
             </div>

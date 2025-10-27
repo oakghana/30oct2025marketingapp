@@ -91,15 +91,23 @@ export default function CreateUserPage() {
     fetchLookupData()
   }, [toast])
 
-  const showDepartmentAndRank = formData.userType !== "non-staff"
+  const selectedRole = roles.find((r) => r.id.toString() === formData.workflowRole)
+  const isNonStaffRole = selectedRole?.name === "non-staff"
 
-  const handleUserTypeChange = (value: string) => {
-    if (value === "non-staff") {
+  const handleRoleChange = (value: string) => {
+    const role = roles.find((r) => r.id.toString() === value)
+    const isNonStaff = role?.name === "non-staff"
+
+    if (isNonStaff) {
+      // Clear staff-specific fields when non-staff is selected
       setFormData({
         ...formData,
-        userType: value,
+        workflowRole: value,
         department: "",
         rank: "",
+        employeeId: "",
+        location: "",
+        hodId: "",
         permissions: {
           canApproveRequests: false,
           canProcessRequests: false,
@@ -108,7 +116,7 @@ export default function CreateUserPage() {
         },
       })
     } else {
-      setFormData({ ...formData, userType: value })
+      setFormData({ ...formData, workflowRole: value })
     }
   }
 
@@ -263,63 +271,35 @@ export default function CreateUserPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="userType">User Type *</Label>
-              <Select value={formData.userType} onValueChange={handleUserTypeChange}>
-                <SelectTrigger id="userType">
-                  <SelectValue placeholder="Select user type" />
+              <Label htmlFor="workflowRole">Role *</Label>
+              <Select value={formData.workflowRole} onValueChange={handleRoleChange} disabled={loadingLookups} required>
+                <SelectTrigger id="workflowRole">
+                  <SelectValue placeholder={loadingLookups ? "Loading roles..." : "Select role"} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="staff">Staff User</SelectItem>
-                  <SelectItem value="non-staff">Non-Staff - Client/External User</SelectItem>
+                  {roles.map((role) => (
+                    <SelectItem key={role.id} value={role.id.toString()}>
+                      {role.display_name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                {formData.userType === "non-staff" &&
-                  "Non-staff users can only submit pest control requests. No additional permissions available."}
-              </p>
+              {isNonStaffRole && (
+                <p className="text-xs text-muted-foreground">
+                  Non-staff users can only submit pest control requests. Staff-specific fields are hidden.
+                </p>
+              )}
             </div>
 
-            {showDepartmentAndRank && (
+            {!isNonStaffRole && (
               <>
-                <div className="space-y-2">
-                  <Label htmlFor="workflowRole">Workflow Role *</Label>
-                  <Select
-                    value={formData.workflowRole}
-                    onValueChange={(value) => setFormData({ ...formData, workflowRole: value })}
-                    disabled={loadingLookups}
-                  >
-                    <SelectTrigger id="workflowRole">
-                      <SelectValue placeholder={loadingLookups ? "Loading roles..." : "Select workflow role"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {roles.map((role) => (
-                        <SelectItem key={role.id} value={role.name}>
-                          {role.display_name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
                 <div className="grid gap-4 md:grid-cols-3">
                   <div className="space-y-2">
-                    <Label htmlFor="location">Location</Label>
-                    <SearchableSelect
-                      items={locations.map((loc) => ({
-                        id: loc.id,
-                        name: loc.name,
-                        region: loc.region,
-                      }))}
-                      value={formData.location}
-                      onValueChange={(value) => setFormData({ ...formData, location: value })}
-                      placeholder={loadingLookups ? "Loading..." : "Select location"}
-                      searchPlaceholder="Search locations..."
-                      emptyText="No location found."
-                      disabled={loadingLookups}
-                      allowAdd={true}
-                      addLabel="Add new location"
-                      lookupType="locations"
-                      onItemAdded={refetchLookupData}
+                    <Label htmlFor="employeeId">Staff Number</Label>
+                    <Input
+                      id="employeeId"
+                      value={formData.employeeId}
+                      onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
@@ -362,6 +342,27 @@ export default function CreateUserPage() {
                   </div>
                 </div>
 
+                <div className="space-y-2">
+                  <Label htmlFor="location">Location</Label>
+                  <SearchableSelect
+                    items={locations.map((loc) => ({
+                      id: loc.id,
+                      name: loc.name,
+                      region: loc.region,
+                    }))}
+                    value={formData.location}
+                    onValueChange={(value) => setFormData({ ...formData, location: value })}
+                    placeholder={loadingLookups ? "Loading..." : "Select location"}
+                    searchPlaceholder="Search locations..."
+                    emptyText="No location found."
+                    disabled={loadingLookups}
+                    allowAdd={true}
+                    addLabel="Add new location"
+                    lookupType="locations"
+                    onItemAdded={refetchLookupData}
+                  />
+                </div>
+
                 {formData.workflowRole === "staff" && (
                   <div className="space-y-2">
                     <Label htmlFor="hodId">Assign to HOD</Label>
@@ -386,27 +387,16 @@ export default function CreateUserPage() {
               </>
             )}
 
-            {formData.userType === "non-staff" ? (
-              <div className="space-y-2">
-                <Label>Permissions</Label>
-                <div className="rounded-lg border p-4 bg-muted/50">
-                  <p className="text-sm text-muted-foreground">
-                    Non-staff users can only submit pest control requests. No additional permissions available.
-                  </p>
-                </div>
+            <div className="space-y-2">
+              <Label>User Permissions</Label>
+              <div className="rounded-lg border p-4 bg-muted/50">
+                <p className="text-sm text-muted-foreground">
+                  {isNonStaffRole
+                    ? "Non-staff users can only submit pest control requests. No additional permissions available."
+                    : "User permissions are managed through the assigned role. The selected role determines what actions this user can perform in the system."}
+                </p>
               </div>
-            ) : (
-              // User permissions are managed through the assigned role. The selected workflow role determines what actions this user can perform in the system.
-              <div className="space-y-2">
-                <Label>User Permissions</Label>
-                <div className="rounded-lg border p-4 bg-muted/50">
-                  <p className="text-sm text-muted-foreground">
-                    User permissions are managed through the assigned role. The selected workflow role determines what
-                    actions this user can perform in the system.
-                  </p>
-                </div>
-              </div>
-            )}
+            </div>
 
             <div className="flex gap-4 pt-4">
               <Button type="submit" disabled={isLoading}>

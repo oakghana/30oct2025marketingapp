@@ -1,23 +1,24 @@
 "use client"
 
 import type React from "react"
-
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
+import { useAuth } from "@/lib/auth-context"
 
 export function PestControlForm() {
   const router = useRouter()
   const { toast } = useToast()
+  const { user } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [serviceType, setServiceType] = useState("")
   const [priority, setPriority] = useState("")
   const [location, setLocation] = useState("")
+  const [description, setDescription] = useState("")
 
   const [serviceTypes, setServiceTypes] = useState<Array<{ id: number; service_name: string }>>([])
   const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
@@ -31,8 +32,14 @@ export function PestControlForm() {
           fetch("/api/lookup/locations"),
         ])
 
-        if (serviceRes.ok) setServiceTypes(await serviceRes.json())
-        if (locRes.ok) setLocations(await locRes.json())
+        if (serviceRes.ok) {
+          const services = await serviceRes.json()
+          setServiceTypes(Array.isArray(services) ? services : [])
+        }
+        if (locRes.ok) {
+          const locs = await locRes.json()
+          setLocations(Array.isArray(locs.locations) ? locs.locations : [])
+        }
       } catch (error) {
         console.error("[v0] Error fetching lookup data:", error)
         toast({
@@ -50,26 +57,66 @@ export function PestControlForm() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+
+    if (!user?.id) {
+      toast({
+        title: "Error",
+        description: "You must be logged in to submit a request",
+        variant: "destructive",
+      })
+      return
+    }
+
     setIsSubmitting(true)
 
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    try {
+      const requestData = {
+        requested_by: user.id,
+        location_id: Number.parseInt(location),
+        service_type: serviceType,
+        description: description,
+        priority: priority,
+        status: "pending",
+      }
 
-    toast({
-      title: "Request Submitted",
-      description: "Your pest control request has been submitted for approval.",
-    })
+      console.log("[v0] Submitting pest request:", requestData)
 
-    setIsSubmitting(false)
-    router.push("/dashboard/requests")
+      const response = await fetch("/api/pest-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestData),
+      })
+
+      const result = await response.json()
+
+      if (response.ok && result.success) {
+        toast({
+          title: "Request Submitted",
+          description: "Your pest control request has been submitted successfully.",
+        })
+        router.push("/dashboard/pest-requests")
+        router.refresh()
+      } else {
+        throw new Error(result.error || "Failed to submit request")
+      }
+    } catch (error: any) {
+      console.error("[v0] Error submitting request:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to submit your request. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="location">Location/Site</Label>
-          <Select value={location} onValueChange={setLocation} disabled={loadingLookups}>
+          <Label htmlFor="location">Location/Site *</Label>
+          <Select value={location} onValueChange={setLocation} disabled={loadingLookups} required>
             <SelectTrigger id="location">
               <SelectValue placeholder={loadingLookups ? "Loading locations..." : "Select location"} />
             </SelectTrigger>
@@ -84,14 +131,14 @@ export function PestControlForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="service-type">Service Type</Label>
-          <Select value={serviceType} onValueChange={setServiceType} disabled={loadingLookups}>
+          <Label htmlFor="service-type">Service Type *</Label>
+          <Select value={serviceType} onValueChange={setServiceType} disabled={loadingLookups} required>
             <SelectTrigger id="service-type">
               <SelectValue placeholder={loadingLookups ? "Loading..." : "Select service type"} />
             </SelectTrigger>
             <SelectContent>
               {serviceTypes.map((service) => (
-                <SelectItem key={service.id} value={service.id.toString()}>
+                <SelectItem key={service.id} value={service.service_name}>
                   {service.service_name}
                 </SelectItem>
               ))}
@@ -100,13 +147,8 @@ export function PestControlForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="preferred-date">Preferred Date</Label>
-          <Input id="preferred-date" type="date" required />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="priority">Priority</Label>
-          <Select value={priority} onValueChange={setPriority}>
+          <Label htmlFor="priority">Priority *</Label>
+          <Select value={priority} onValueChange={setPriority} required>
             <SelectTrigger id="priority">
               <SelectValue placeholder="Select priority" />
             </SelectTrigger>
@@ -118,34 +160,17 @@ export function PestControlForm() {
             </SelectContent>
           </Select>
         </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="area-size">Area Size (sq ft)</Label>
-          <Input id="area-size" type="number" placeholder="e.g., 5000" required />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="estimated-cost">Estimated Cost (GHS)</Label>
-          <Input id="estimated-cost" type="number" placeholder="e.g., 2500" required />
-        </div>
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="pest-issue">Pest Issue Description</Label>
+        <Label htmlFor="description">Pest Issue Description *</Label>
         <Textarea
-          id="pest-issue"
+          id="description"
           placeholder="Describe the pest problem, affected areas, and any specific concerns..."
-          rows={4}
+          rows={6}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
           required
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="special-requirements">Special Requirements</Label>
-        <Textarea
-          id="special-requirements"
-          placeholder="Any special instructions, access requirements, or safety concerns..."
-          rows={3}
         />
       </div>
 
@@ -160,3 +185,5 @@ export function PestControlForm() {
     </form>
   )
 }
+
+export default PestControlForm
