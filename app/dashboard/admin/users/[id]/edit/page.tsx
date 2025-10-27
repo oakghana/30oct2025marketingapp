@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Loader2, ArrowLeft } from "lucide-react"
+import { Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import Link from "next/link"
 import { SearchableSelect } from "@/components/ui/searchable-select"
@@ -22,6 +22,8 @@ export default function EditUserPage() {
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [departments, setDepartments] = useState<any[]>([])
   const [locations, setLocations] = useState<any[]>([])
   const [ranks, setRanks] = useState<any[]>([])
@@ -37,13 +39,13 @@ export default function EditUserPage() {
     role_id: "",
     is_active: true,
   })
+  const [newPassword, setNewPassword] = useState("")
 
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true)
 
-        // Fetch user data and lookup data in parallel
         const [userRes, deptRes, locRes, rankRes, roleRes] = await Promise.all([
           fetch(`/api/users/${userId}`),
           fetch("/api/lookup/departments"),
@@ -155,6 +157,49 @@ export default function EditUserPage() {
       })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const handlePasswordChange = async () => {
+    if (!newPassword || newPassword.length < 6) {
+      toast({
+        title: "Validation Error",
+        description: "Password must be at least 6 characters long",
+        variant: "destructive",
+      })
+      return
+    }
+
+    try {
+      setChangingPassword(true)
+
+      const response = await fetch(`/api/users/${userId}/password`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to change password")
+      }
+
+      toast({
+        title: "Success",
+        description: "Password changed successfully",
+      })
+      setNewPassword("")
+      setShowPassword(false)
+    } catch (error: any) {
+      console.error("[v0] Error changing password:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to change password",
+        variant: "destructive",
+      })
+    } finally {
+      setChangingPassword(false)
     }
   }
 
@@ -337,6 +382,45 @@ export default function EditUserPage() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Change Password</CardTitle>
+          <CardDescription>Set a new password for this user</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="new_password">New Password</Label>
+              <div className="relative">
+                <Input
+                  id="new_password"
+                  type={showPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password (min. 6 characters)"
+                  className="pr-10"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground">Password must be at least 6 characters long</p>
+            </div>
+
+            <Button type="button" onClick={handlePasswordChange} disabled={changingPassword || !newPassword}>
+              {changingPassword && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Change Password
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>
