@@ -7,7 +7,17 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Search, Eye, Plus, CheckCircle2, Circle, Clock } from "lucide-react"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Search, Eye, Plus, CheckCircle2, Circle, Clock, UserPlus, CheckCircle, XCircle } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
@@ -19,8 +29,18 @@ export default function PestRequestsPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const [requests, setRequests] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [teamMembers, setTeamMembers] = useState<any[]>([])
+  const [assignDialogOpen, setAssignDialogOpen] = useState(false)
+  const [selectedRequest, setSelectedRequest] = useState<any>(null)
+  const [selectedMember, setSelectedMember] = useState("")
+  const [assignmentNotes, setAssignmentNotes] = useState("")
+  const [assignmentPriority, setAssignmentPriority] = useState("medium")
+  const [assigning, setAssigning] = useState(false)
   const { toast } = useToast()
   const { user } = useAuth()
+
+  const canAssign =
+    user?.role_name === "marketing-head" || user?.role_name === "admin" || user?.role_name === "director"
 
   useEffect(() => {
     async function fetchRequests() {
@@ -51,6 +71,115 @@ export default function PestRequestsPage() {
 
     fetchRequests()
   }, [user, toast])
+
+  useEffect(() => {
+    async function fetchTeamMembers() {
+      if (!canAssign) return
+
+      try {
+        const response = await fetch("/api/marketing/team-members")
+        const result = await response.json()
+
+        if (result.success) {
+          setTeamMembers(result.data)
+        }
+      } catch (error) {
+        console.error("Error fetching team members:", error)
+      }
+    }
+
+    fetchTeamMembers()
+  }, [canAssign])
+
+  const handleAssign = async () => {
+    if (!selectedMember || !selectedRequest) return
+
+    setAssigning(true)
+    try {
+      const member = teamMembers.find((m) => m.user_id === selectedMember)
+
+      const response = await fetch("/api/pest-requests/assign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: selectedRequest.id,
+          assignedTo: {
+            userId: member.user_id,
+            teamId: member.team_id,
+            name: member.user_name,
+            email: member.user_email,
+          },
+          assignedBy: {
+            userId: user?.id,
+            name: user?.full_name,
+            role: user?.role_name,
+          },
+          notes: assignmentNotes,
+          priority: assignmentPriority,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: "Request assigned successfully",
+        })
+        setAssignDialogOpen(false)
+        setSelectedRequest(null)
+        setSelectedMember("")
+        setAssignmentNotes("")
+        // Refresh requests
+        window.location.reload()
+      } else {
+        throw new Error(result.error)
+      }
+    } catch (error) {
+      console.error("Error assigning request:", error)
+      toast({
+        title: "Error",
+        description: "Failed to assign request",
+        variant: "destructive",
+      })
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  const handleApprove = async (requestId: number) => {
+    try {
+      const response = await fetch(`/api/pest-requests/${requestId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "approved" }),
+      })
+
+      if (response.ok) {
+        toast({ title: "Success", description: "Request approved" })
+        window.location.reload()
+      }
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to approve request", variant: "destructive" })
+    }
+  }
+
+  const handleReject = async (requestId: number) => {
+    try {
+      const response = await fetch(`/api/pest-requests/${requestId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "rejected" }),
+      })
+
+      if (response.ok) {
+        toast({ title: "Success", description: "Request rejected" })
+        window.location.reload()
+      }
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to reject request", variant: "destructive" })
+    }
+  }
 
   const filteredRequests = requests.filter((request) => {
     const matchesSearch =
@@ -237,6 +366,38 @@ export default function PestRequestsPage() {
                               <Eye className="h-4 w-4" />
                             </Link>
                           </Button>
+
+                          {canAssign && request.status === "pending" && (
+                            <>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Assign to Team Member"
+                                onClick={() => {
+                                  setSelectedRequest(request)
+                                  setAssignDialogOpen(true)
+                                }}
+                              >
+                                <UserPlus className="h-4 w-4 text-blue-600" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Approve Request"
+                                onClick={() => handleApprove(request.id)}
+                              >
+                                <CheckCircle className="h-4 w-4 text-green-600" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="Reject Request"
+                                onClick={() => handleReject(request.id)}
+                              >
+                                <XCircle className="h-4 w-4 text-red-600" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -288,6 +449,68 @@ export default function PestRequestsPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Assign Request to Team Member</DialogTitle>
+            <DialogDescription>Select a team member to assign this pest control request to.</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label htmlFor="team-member">Team Member</Label>
+              <Select value={selectedMember} onValueChange={setSelectedMember}>
+                <SelectTrigger id="team-member">
+                  <SelectValue placeholder="Select a team member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {teamMembers.map((member) => (
+                    <SelectItem key={member.user_id} value={member.user_id}>
+                      {member.user_name} - {member.role} ({member.team?.name || "No Team"})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="priority">Priority</Label>
+              <Select value={assignmentPriority} onValueChange={setAssignmentPriority}>
+                <SelectTrigger id="priority">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="low">Low</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                  <SelectItem value="urgent">Urgent</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="notes">Assignment Notes</Label>
+              <Textarea
+                id="notes"
+                placeholder="Add any special instructions or notes..."
+                value={assignmentNotes}
+                onChange={(e) => setAssignmentNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAssignDialogOpen(false)} disabled={assigning}>
+              Cancel
+            </Button>
+            <Button onClick={handleAssign} disabled={!selectedMember || assigning}>
+              {assigning ? "Assigning..." : "Assign Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

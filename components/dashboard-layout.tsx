@@ -35,6 +35,8 @@ import {
   Plane,
   Hotel,
   FileText,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -76,7 +78,6 @@ const navItems: NavItem[] = [
       "marketing-head-office",
       "marketing-staff",
       "regional-marketing",
-      "accounts",
       "staff",
       "non-staff",
     ],
@@ -93,7 +94,6 @@ const navItems: NavItem[] = [
       "marketing-head-office",
       "marketing-staff",
       "regional-marketing",
-      "accounts",
       "staff",
     ],
     countKey: "meetingRequests",
@@ -109,7 +109,6 @@ const navItems: NavItem[] = [
       "marketing-head-office",
       "marketing-staff",
       "regional-marketing",
-      "accounts",
       "staff",
     ],
     countKey: "cardRequests",
@@ -132,7 +131,7 @@ const navItems: NavItem[] = [
     label: "Estimates",
     href: "/dashboard/estimates",
     icon: FileText,
-    roles: ["marketing-head", "marketing-head-office", "accounts", "director"],
+    roles: ["marketing-head", "marketing-head-office", "director"],
     countKey: "estimates",
   },
   {
@@ -143,28 +142,52 @@ const navItems: NavItem[] = [
     countKey: "approvals",
   },
   {
-    label: "Invoices",
+    label: "Raise Invoice",
+    href: "/dashboard/invoices/raise",
+    icon: FileText,
+    roles: ["accounts", "regional-accounts"],
+  },
+  {
+    label: "All Invoices",
     href: "/dashboard/invoices",
     icon: CreditCard,
     roles: ["accounts", "regional-accounts", "director"],
   },
   {
-    label: "Payments",
-    href: "/dashboard/payments",
+    label: "Make Payment",
+    href: "/dashboard/payments/new",
     icon: DollarSign,
-    roles: ["accounts", "regional-accounts", "director"],
+    roles: ["accounts", "regional-accounts"],
   },
   {
     label: "Payment Summary",
-    href: "/dashboard/payments/summary",
+    href: "/dashboard/payment-summary",
     icon: DollarSign,
-    roles: ["marketing-head-office", "accounts", "director"],
+    roles: ["marketing-head-office", "accounts", "regional-accounts", "director"],
+  },
+  {
+    label: "All Chemicals",
+    href: "/dashboard/chemicals",
+    icon: Bug,
+    roles: ["accounts", "regional-accounts"],
+  },
+  {
+    label: "Client Details",
+    href: "/dashboard/clients",
+    icon: Users,
+    roles: ["accounts", "regional-accounts"],
+  },
+  {
+    label: "Send Payment Reminders",
+    href: "/dashboard/payment-reminders",
+    icon: Mail,
+    roles: ["accounts", "regional-accounts"],
   },
   {
     label: "Communications",
     href: "/dashboard/communications",
     icon: Mail,
-    roles: ["marketing-head", "marketing-head-office", "marketing-staff", "accounts"],
+    roles: ["marketing-head", "marketing-head-office", "marketing-staff"],
   },
   {
     label: "User Management",
@@ -186,9 +209,82 @@ const navItems: NavItem[] = [
   },
 ]
 
+const getRoleTheme = (role: string) => {
+  if (role === "admin") {
+    return {
+      bg: "bg-purple-900",
+      text: "text-purple-50",
+      accent: "bg-purple-800",
+      hover: "hover:bg-purple-800/50",
+      active: "bg-purple-700",
+      border: "border-purple-700/30",
+    }
+  }
+  if (role === "director") {
+    return {
+      bg: "bg-blue-900",
+      text: "text-blue-50",
+      accent: "bg-blue-800",
+      hover: "hover:bg-blue-800/50",
+      active: "bg-blue-700",
+      border: "border-blue-700/30",
+    }
+  }
+  if (role === "hod") {
+    return {
+      bg: "bg-indigo-900",
+      text: "text-indigo-50",
+      accent: "bg-indigo-800",
+      hover: "hover:bg-indigo-800/50",
+      active: "bg-indigo-700",
+      border: "border-indigo-700/30",
+    }
+  }
+  if (role.includes("marketing")) {
+    return {
+      bg: "bg-orange-900",
+      text: "text-orange-50",
+      accent: "bg-orange-800",
+      hover: "hover:bg-orange-800/50",
+      active: "bg-orange-700",
+      border: "border-orange-700/30",
+    }
+  }
+  if (role.includes("accounts")) {
+    return {
+      bg: "bg-emerald-900",
+      text: "text-emerald-50",
+      accent: "bg-emerald-800",
+      hover: "hover:bg-emerald-800/50",
+      active: "bg-emerald-700",
+      border: "border-emerald-700/30",
+    }
+  }
+  if (role === "staff") {
+    return {
+      bg: "bg-slate-800",
+      text: "text-slate-50",
+      accent: "bg-slate-700",
+      hover: "hover:bg-slate-700/50",
+      active: "bg-slate-600",
+      border: "border-slate-600/30",
+    }
+  }
+  // non-staff/client
+  return {
+    bg: "bg-teal-900",
+    text: "text-teal-50",
+    accent: "bg-teal-800",
+    hover: "hover:bg-teal-800/50",
+    active: "bg-teal-700",
+    border: "border-teal-700/30",
+  }
+}
+
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const router = useRouter()
   const pathname = usePathname()
@@ -236,6 +332,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   }
 
   const filteredNavItems = navItems.filter((item) => item.roles.includes(user.role_name))
+  const theme = getRoleTheme(user.role_name)
 
   const getInitials = (name: string) => {
     return name
@@ -256,22 +353,50 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 transform bg-secondary text-secondary-foreground transition-transform duration-200 ease-in-out lg:relative lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 w-64 transform transition-all duration-200 ease-in-out lg:relative lg:translate-x-0",
+          collapsed ? "w-16" : "w-64",
           sidebarOpen ? "translate-x-0" : "-translate-x-full",
+          theme.bg,
+          theme.text,
         )}
       >
         <div className="flex h-full flex-col">
           {/* Logo */}
-          <div className="flex h-16 items-center gap-3 border-b border-secondary-foreground/10 px-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-              <Building2 className="h-6 w-6 text-primary-foreground" />
-            </div>
-            <div className="flex-1">
-              <h1 className="text-sm font-bold leading-tight">QCC Tracker</h1>
-              <p className="text-xs text-secondary-foreground/70">Marketing & Accounts</p>
-            </div>
-            <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setSidebarOpen(false)}>
+          <div className={cn("flex h-16 items-center border-b px-6", theme.border, collapsed && "justify-center px-2")}>
+            {!collapsed ? (
+              <>
+                <div className={cn("flex h-10 w-10 items-center justify-center rounded-lg", theme.active)}>
+                  <Building2 className="h-6 w-6" />
+                </div>
+                <div className="ml-3 flex-1">
+                  <h1 className="text-sm font-bold leading-tight">QCC Tracker</h1>
+                  <p className="text-xs opacity-70">Marketing & Accounts</p>
+                </div>
+              </>
+            ) : (
+              <div className={cn("flex h-10 w-10 items-center justify-center rounded-lg", theme.active)}>
+                <Building2 className="h-6 w-6" />
+              </div>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("lg:hidden", theme.hover)}
+              onClick={() => setSidebarOpen(false)}
+            >
               <X className="h-5 w-5" />
+            </Button>
+          </div>
+
+          {/* Collapse toggle button for desktop */}
+          <div className={cn("hidden lg:flex items-center border-b px-2 py-2", theme.border)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCollapsed(!collapsed)}
+              className={cn("w-full justify-center", theme.hover)}
+            >
+              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
             </Button>
           </div>
 
@@ -289,17 +414,24 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                   onClick={() => setSidebarOpen(false)}
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors relative",
-                    isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-secondary-foreground/80 hover:bg-secondary-foreground/10 hover:text-secondary-foreground",
+                    collapsed && "justify-center px-2",
+                    isActive ? theme.active : cn("opacity-80", theme.hover),
                   )}
+                  title={collapsed ? item.label : undefined}
                 >
-                  <Icon className="h-5 w-5" />
-                  <span className="flex-1">{item.label}</span>
-                  {count > 0 && (
-                    <Badge variant="destructive" className="h-5 min-w-5 px-1 text-xs">
-                      {count > 99 ? "99+" : count}
-                    </Badge>
+                  <Icon className="h-5 w-5 flex-shrink-0" />
+                  {!collapsed && (
+                    <>
+                      <span className="flex-1">{item.label}</span>
+                      {count > 0 && (
+                        <Badge variant="destructive" className="h-5 min-w-5 px-1 text-xs">
+                          {count > 99 ? "99+" : count}
+                        </Badge>
+                      )}
+                    </>
+                  )}
+                  {collapsed && count > 0 && (
+                    <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" />
                   )}
                 </Link>
               )
@@ -307,19 +439,26 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* User Info */}
-          <div className="border-t border-secondary-foreground/10 p-4">
-            <div className="flex items-center gap-3 rounded-lg bg-secondary-foreground/5 p-3">
-              <Avatar className="h-10 w-10">
-                <AvatarFallback className="bg-primary text-primary-foreground">
-                  {getInitials(user.full_name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 overflow-hidden">
-                <p className="truncate text-sm font-medium">{user.full_name}</p>
-                <p className="truncate text-xs text-secondary-foreground/70">{user.role_display_name}</p>
+          {!collapsed && (
+            <div className={cn("border-t p-4", theme.border)}>
+              <div className={cn("flex items-center gap-3 rounded-lg p-3", theme.accent)}>
+                <Avatar className="h-10 w-10">
+                  <AvatarFallback className={theme.active}>{getInitials(user.full_name)}</AvatarFallback>
+                </Avatar>
+                <div className="flex-1 overflow-hidden">
+                  <p className="truncate text-sm font-medium">{user.full_name}</p>
+                  <p className="truncate text-xs opacity-70">{user.role_display_name}</p>
+                </div>
               </div>
             </div>
-          </div>
+          )}
+          {collapsed && (
+            <div className={cn("border-t p-2", theme.border)}>
+              <Avatar className="h-10 w-10 mx-auto">
+                <AvatarFallback className={theme.active}>{getInitials(user.full_name)}</AvatarFallback>
+              </Avatar>
+            </div>
+          )}
         </div>
       </aside>
 

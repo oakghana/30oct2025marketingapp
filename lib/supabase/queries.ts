@@ -100,7 +100,7 @@ export async function updateEstimate(id: number, updates: any) {
 // Invoice queries
 export async function getInvoices(filters?: { status?: string; payment_status?: string }) {
   const supabase = getSupabaseBrowserClient()
-  let query = supabase.from("invoices").select("*").order("invoice_date", { ascending: false })
+  let query = supabase.from("invoices").select("*").order("created_at", { ascending: false })
 
   if (filters?.status) query = query.eq("status", filters.status)
   if (filters?.payment_status) query = query.eq("payment_status", filters.payment_status)

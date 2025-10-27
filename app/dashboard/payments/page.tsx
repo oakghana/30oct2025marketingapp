@@ -7,17 +7,14 @@ import { Badge } from "@/components/ui/badge"
 import { Plus, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { SortableTable, type Column } from "@/components/ui/sortable-table"
-import { getCurrentUser } from "@/lib/mock-auth"
-import { filterDataByRole } from "@/lib/role-permissions"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { generatePDF } from "@/lib/pdf-generator"
 import { useToast } from "@/hooks/use-toast"
 import { useRouter } from "next/navigation"
-import { getPayments } from "@/lib/supabase/queries"
-import { mapPaymentFromDb } from "@/lib/supabase/mappers"
+import { useAuth } from "@/lib/auth-context"
 
 export default function PaymentsPage() {
-  const currentUser = getCurrentUser()
+  const { user } = useAuth()
   const { toast } = useToast()
   const router = useRouter()
   const [payments, setPayments] = useState<any[]>([])
@@ -26,14 +23,35 @@ export default function PaymentsPage() {
   useEffect(() => {
     async function fetchPayments() {
       try {
-        const data = await getPayments()
-        const mappedData = data.map(mapPaymentFromDb)
-        setPayments(mappedData)
-      } catch (error) {
-        console.error("[v0] Error fetching payments:", error)
+        const response = await fetch("/api/payments")
+        const result = await response.json()
+
+        if (!result.success) {
+          throw new Error(result.error || "Failed to fetch payments")
+        }
+
+        const mappedPayments = (result.payments || []).map((payment: any) => ({
+          id: payment.id,
+          jcrNumber: payment.payment_number || "N/A",
+          invoiceNumber: payment.invoice?.invoice_number || "N/A",
+          invoiceId: payment.invoice_id,
+          clientName: payment.invoice?.client?.name || "N/A",
+          location: "N/A", // Not in schema
+          amount: payment.amount || 0,
+          discount: "0%", // Not in schema
+          commission: "0%", // Not in schema
+          date: payment.payment_date || payment.created_at?.split("T")[0] || "N/A",
+          method: payment.payment_method || "N/A",
+          reference: payment.payment_number || "N/A",
+          status: payment.status || "pending",
+        }))
+
+        setPayments(mappedPayments)
+      } catch (error: any) {
+        console.error("[v0] Error fetching payments:", error.message)
         toast({
           title: "Error",
-          description: "Failed to load payments. Please try again.",
+          description: error.message || "Failed to load payments. Please try again.",
           variant: "destructive",
         })
       } finally {
@@ -43,13 +61,7 @@ export default function PaymentsPage() {
     fetchPayments()
   }, [toast])
 
-  const filteredPayments = filterDataByRole(
-    payments,
-    currentUser?.role || "client",
-    currentUser?.location,
-    currentUser?.id,
-    currentUser?.location,
-  )
+  const filteredPayments = payments
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -147,7 +159,7 @@ export default function PaymentsPage() {
     },
   ]
 
-  const canRecordPayment = ["admin", "accounts"].includes(currentUser?.role || "")
+  const canRecordPayment = ["admin", "accounts", "regional-accounts"].includes(user?.role_name || "")
 
   if (loading) {
     return (
@@ -166,9 +178,7 @@ export default function PaymentsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">All Payments</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage all payments {currentUser?.location && `for ${currentUser.location}`}
-          </p>
+          <p className="text-muted-foreground mt-1">Manage all payment records and transactions</p>
         </div>
         <div className="flex gap-2">
           <Link href="/dashboard/payments/summary">
@@ -189,13 +199,13 @@ export default function PaymentsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Payment Records</CardTitle>
-          <CardDescription>Sortable and searchable payment list with role-based access</CardDescription>
+          <CardDescription>View and manage all payment transactions</CardDescription>
         </CardHeader>
         <CardContent>
           <SortableTable
             data={filteredPayments}
             columns={columns}
-            searchKeys={["invoiceNumber", "clientName", "jcrNumber", "reference", "location"]}
+            searchKeys={["invoiceNumber", "clientName", "jcrNumber", "reference"]}
             searchPlaceholder="Search payments..."
             emptyMessage="No payments found"
           />

@@ -10,8 +10,6 @@ import { ChevronDown, Download, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { generatePDF } from "@/lib/pdf-generator"
 import { useToast } from "@/hooks/use-toast"
-import { getEstimates } from "@/lib/supabase/queries"
-import { mapEstimateFromDb } from "@/lib/supabase/mappers"
 
 export default function EstimatesPage() {
   const [searchTerm, setSearchTerm] = useState("")
@@ -23,9 +21,14 @@ export default function EstimatesPage() {
   useEffect(() => {
     async function fetchEstimates() {
       try {
-        const data = await getEstimates({ status: "approved" })
-        const mappedData = data.map(mapEstimateFromDb)
-        setEstimates(mappedData)
+        const response = await fetch("/api/pest-control-estimates")
+        const result = await response.json()
+
+        if (result.success) {
+          setEstimates(result.data || [])
+        } else {
+          throw new Error(result.error)
+        }
       } catch (error) {
         console.error("[v0] Error fetching estimates:", error)
         toast({
@@ -40,25 +43,21 @@ export default function EstimatesPage() {
     fetchEstimates()
   }, [toast])
 
-  const filteredEstimates = estimates.filter((estimate) =>
-    estimate.clientName?.toLowerCase().includes(searchTerm.toLowerCase()),
-  )
-
   const handleDownloadPDF = () => {
     generatePDF({
       title: "JCR Estimates Report",
       subtitle: "Estimates from Marketing Department",
       date: new Date().toLocaleDateString(),
-      data: filteredEstimates.map((est, idx) => ({
+      data: estimates.map((est, idx) => ({
         sn: idx + 1,
-        jcrNumber: est.jcrNumber || "NO",
-        estimateNumber: est.estimateNumber,
-        discount: `${est.discount}%`,
-        commission: `${est.commission}%`,
-        clientName: est.clientName,
-        totalAmount: `GHS ${est.totalAmount.toFixed(2)}`,
-        createdAt: est.createdAt,
-        status: est.invoiceGenerated ? "Invoice Generated" : "Pending",
+        jcrNumber: est.jcr_number || "NO",
+        estimateNumber: est.estimate_number,
+        discount: `${est.discount_percentage || 0}%`,
+        commission: `${est.commission_rate || 0}%`,
+        clientName: est.client_name,
+        totalAmount: `GHS ${est.total_amount?.toFixed(2) || "0.00"}`,
+        createdAt: new Date(est.created_at).toLocaleDateString(),
+        status: est.sent_to_accounts ? "Invoice Generated" : "Pending",
       })),
       columns: [
         { key: "sn", label: "S/N" },
@@ -72,13 +71,19 @@ export default function EstimatesPage() {
         { key: "status", label: "Status" },
       ],
       summary: {
-        "Total Estimates": filteredEstimates.length.toString(),
-        "Pending Invoices": filteredEstimates.filter((e) => !e.invoiceGenerated).length.toString(),
-        Completed: filteredEstimates.filter((e) => e.invoiceGenerated).length.toString(),
+        "Total Estimates": estimates.length.toString(),
+        "Pending Invoices": estimates.filter((e) => !e.sent_to_accounts).length.toString(),
+        Completed: estimates.filter((e) => e.sent_to_accounts).length.toString(),
       },
     })
     toast({ title: "Generating PDF", description: "Your estimates report is being generated" })
   }
+
+  const filteredEstimates = estimates.filter(
+    (estimate) =>
+      estimate.client_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      estimate.estimate_number?.toLowerCase().includes(searchTerm.toLowerCase()),
+  )
 
   if (loading) {
     return (
@@ -155,37 +160,48 @@ export default function EstimatesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredEstimates.map((estimate, index) => (
-                  <TableRow key={estimate.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
-                    <TableCell className="text-gray-700">{index + 1}</TableCell>
-                    <TableCell className="text-gray-700">{estimate.jcrNumber || "NO"}</TableCell>
-                    <TableCell className="text-gray-700">{estimate.estimateNumber}</TableCell>
-                    <TableCell className="text-gray-700">{estimate.discount}%</TableCell>
-                    <TableCell className="text-gray-700">{estimate.commission}%</TableCell>
-                    <TableCell className="text-gray-700">{estimate.clientName}</TableCell>
-                    <TableCell className="text-gray-700">
-                      {estimate.totalAmount.toFixed(2)} & Request Completed on {estimate.createdAt}
-                    </TableCell>
-                    <TableCell>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="outline" size="sm">
-                            Select Action <ChevronDown className="ml-1 h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {estimate.invoiceGenerated ? (
-                            <DropdownMenuItem disabled>Invoice Already Generated</DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem asChild>
-                              <Link href={`/dashboard/invoices/raise?estimateId=${estimate.id}`}>RAISE AN INVOICE</Link>
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                {filteredEstimates.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                      No estimates found
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  filteredEstimates.map((estimate, index) => (
+                    <TableRow key={estimate.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
+                      <TableCell className="text-gray-700">{index + 1}</TableCell>
+                      <TableCell className="text-gray-700">{estimate.jcr_number || "NO"}</TableCell>
+                      <TableCell className="text-gray-700">{estimate.estimate_number}</TableCell>
+                      <TableCell className="text-gray-700">{estimate.discount_percentage || 0}%</TableCell>
+                      <TableCell className="text-gray-700">{estimate.commission_rate || 0}%</TableCell>
+                      <TableCell className="text-gray-700">{estimate.client_name}</TableCell>
+                      <TableCell className="text-gray-700">
+                        GHS {estimate.total_amount?.toFixed(2) || "0.00"} & Request Completed on{" "}
+                        {new Date(estimate.created_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm">
+                              Select Action <ChevronDown className="ml-1 h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {estimate.sent_to_accounts ? (
+                              <DropdownMenuItem disabled>Invoice Already Generated</DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem asChild>
+                                <Link href={`/dashboard/invoices/raise?estimateId=${estimate.id}`}>
+                                  RAISE AN INVOICE
+                                </Link>
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </div>
