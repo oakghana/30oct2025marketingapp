@@ -1,0 +1,206 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Plus, Loader2 } from "lucide-react"
+import Link from "next/link"
+import { SortableTable, type Column } from "@/components/ui/sortable-table"
+import { getCurrentUser } from "@/lib/mock-auth"
+import { filterDataByRole } from "@/lib/role-permissions"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { generatePDF } from "@/lib/pdf-generator"
+import { useToast } from "@/hooks/use-toast"
+import { useRouter } from "next/navigation"
+import { getPayments } from "@/lib/supabase/queries"
+import { mapPaymentFromDb } from "@/lib/supabase/mappers"
+
+export default function PaymentsPage() {
+  const currentUser = getCurrentUser()
+  const { toast } = useToast()
+  const router = useRouter()
+  const [payments, setPayments] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchPayments() {
+      try {
+        const data = await getPayments()
+        const mappedData = data.map(mapPaymentFromDb)
+        setPayments(mappedData)
+      } catch (error) {
+        console.error("[v0] Error fetching payments:", error)
+        toast({
+          title: "Error",
+          description: "Failed to load payments. Please try again.",
+          variant: "destructive",
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchPayments()
+  }, [toast])
+
+  const filteredPayments = filterDataByRole(
+    payments,
+    currentUser?.role || "client",
+    currentUser?.location,
+    currentUser?.id,
+    currentUser?.location,
+  )
+
+  const getStatusBadge = (status: string) => {
+    const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
+      completed: "default",
+      pending: "secondary",
+      processing: "outline",
+    }
+    return <Badge variant={variants[status] || "outline"}>{status.toUpperCase()}</Badge>
+  }
+
+  const handleAction = (action: string, item: any) => {
+    switch (action) {
+      case "view":
+        router.push(`/dashboard/payments/${item.id}`)
+        break
+      case "receipt":
+        generatePDF({
+          title: "Payment Receipt",
+          subtitle: `Reference: ${item.reference}`,
+          date: new Date().toLocaleDateString(),
+          data: [item],
+          columns: [
+            { key: "reference", label: "Reference" },
+            { key: "invoiceNumber", label: "Invoice No." },
+            { key: "clientName", label: "Client" },
+            { key: "amount", label: "Amount" },
+            { key: "method", label: "Payment Method" },
+            { key: "date", label: "Payment Date" },
+            { key: "status", label: "Status" },
+          ],
+          summary: {
+            "Amount Paid": `GHS ${item.amount.toLocaleString()}`,
+            "Payment Method": item.method,
+            Status: item.status.toUpperCase(),
+          },
+        })
+        toast({ title: "Generating Receipt", description: "Your payment receipt is being generated" })
+        break
+      case "invoice":
+        if (item.invoiceId) {
+          router.push(`/dashboard/invoices/${item.invoiceId}`)
+        } else {
+          toast({
+            title: "Invoice Not Found",
+            description: "No invoice linked to this payment",
+            variant: "destructive",
+          })
+        }
+        break
+      case "refund":
+        router.push(`/dashboard/payments/${item.id}/refund`)
+        break
+    }
+  }
+
+  const columns: Column<any>[] = [
+    { key: "jcrNumber", label: "JCR No.", sortable: true },
+    { key: "invoiceNumber", label: "Invoice No.", sortable: true },
+    { key: "clientName", label: "Client", sortable: true },
+    { key: "location", label: "Location", sortable: true },
+    {
+      key: "amount",
+      label: "Amount",
+      sortable: true,
+      render: (item) => `GHS ${item.amount.toLocaleString()}`,
+    },
+    { key: "discount", label: "Discount", sortable: true },
+    { key: "commission", label: "Commission", sortable: true },
+    { key: "date", label: "Payment Date", sortable: true },
+    { key: "method", label: "Method", sortable: true },
+    { key: "reference", label: "Reference", sortable: true },
+    {
+      key: "status",
+      label: "Status",
+      sortable: true,
+      render: (item) => getStatusBadge(item.status),
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      sortable: false,
+      render: (item) => (
+        <Select onValueChange={(value) => handleAction(value, item)}>
+          <SelectTrigger className="w-36">
+            <SelectValue placeholder="Select Action" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="view">View Details</SelectItem>
+            <SelectItem value="receipt">Download Receipt</SelectItem>
+            <SelectItem value="invoice">View Invoice</SelectItem>
+            <SelectItem value="refund">Process Refund</SelectItem>
+          </SelectContent>
+        </Select>
+      ),
+    },
+  ]
+
+  const canRecordPayment = ["admin", "accounts"].includes(currentUser?.role || "")
+
+  if (loading) {
+    return (
+      <div className="p-6 flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+          <p className="text-muted-foreground">Loading payments...</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">All Payments</h1>
+          <p className="text-muted-foreground mt-1">
+            Manage all payments {currentUser?.location && `for ${currentUser.location}`}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/dashboard/payments/summary">
+            <Button variant="outline">Payment Summary</Button>
+          </Link>
+          {canRecordPayment && (
+            <Link href="/dashboard/payments/new">
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                Record Payment
+              </Button>
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Sortable Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Payment Records</CardTitle>
+          <CardDescription>Sortable and searchable payment list with role-based access</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SortableTable
+            data={filteredPayments}
+            columns={columns}
+            searchKeys={["invoiceNumber", "clientName", "jcrNumber", "reference", "location"]}
+            searchPlaceholder="Search payments..."
+            emptyMessage="No payments found"
+          />
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
