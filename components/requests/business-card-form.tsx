@@ -2,13 +2,13 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { SelectWithAdd } from "@/components/ui/select-with-add"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 
 export function BusinessCardForm() {
@@ -19,6 +19,31 @@ export function BusinessCardForm() {
   const [quantity, setQuantity] = useState("")
   const [cardType, setCardType] = useState("")
   const [urgency, setUrgency] = useState("")
+
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([])
+  const [loadingDepartments, setLoadingDepartments] = useState(true)
+
+  useEffect(() => {
+    const fetchDepartments = async () => {
+      try {
+        const response = await fetch("/api/lookup/departments")
+        if (response.ok) {
+          setDepartments(await response.json())
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching departments:", error)
+        toast({
+          title: "Warning",
+          description: "Unable to load departments",
+          variant: "destructive",
+        })
+      } finally {
+        setLoadingDepartments(false)
+      }
+    }
+
+    fetchDepartments()
+  }, [toast])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -51,54 +76,33 @@ export function BusinessCardForm() {
 
         <div className="space-y-2">
           <Label htmlFor="department">Department</Label>
-          <SelectWithAdd
-            value={department}
-            onValueChange={setDepartment}
-            placeholder="Select department"
-            options={[
-              { value: "marketing", label: "Marketing" },
-              { value: "sales", label: "Sales" },
-              { value: "operations", label: "Operations" },
-              { value: "finance", label: "Finance" },
-              { value: "admin", label: "Administration" },
-              { value: "hr", label: "Human Resources" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Department Added",
-                description: `"${newValue}" has been added to the departments.`,
-              })
-            }}
-            addNewLabel="Add New Department"
-            addNewPlaceholder="Enter department name"
-            addNewDescription="Add a custom department that's not in the list"
-            required
-          />
+          <Select value={department} onValueChange={setDepartment} disabled={loadingDepartments}>
+            <SelectTrigger id="department">
+              <SelectValue placeholder={loadingDepartments ? "Loading..." : "Select department"} />
+            </SelectTrigger>
+            <SelectContent>
+              {departments.map((dept) => (
+                <SelectItem key={dept.id} value={dept.id.toString()}>
+                  {dept.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="quantity">Quantity</Label>
-          <SelectWithAdd
-            value={quantity}
-            onValueChange={setQuantity}
-            placeholder="Select quantity"
-            options={[
-              { value: "100", label: "100 cards" },
-              { value: "250", label: "250 cards" },
-              { value: "500", label: "500 cards" },
-              { value: "1000", label: "1000 cards" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Quantity Added",
-                description: `"${newValue}" has been added to the quantity options.`,
-              })
-            }}
-            addNewLabel="Add New Quantity"
-            addNewPlaceholder="Enter quantity (e.g., 2000 cards)"
-            addNewDescription="Add a custom quantity that's not in the list"
-            required
-          />
+          <Select value={quantity} onValueChange={setQuantity}>
+            <SelectTrigger id="quantity">
+              <SelectValue placeholder="Select quantity" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="100">100 cards</SelectItem>
+              <SelectItem value="250">250 cards</SelectItem>
+              <SelectItem value="500">500 cards</SelectItem>
+              <SelectItem value="1000">1000 cards</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
@@ -113,51 +117,31 @@ export function BusinessCardForm() {
 
         <div className="space-y-2">
           <Label htmlFor="card-type">Card Type</Label>
-          <SelectWithAdd
-            value={cardType}
-            onValueChange={setCardType}
-            placeholder="Select card type"
-            options={[
-              { value: "standard", label: "Standard (Matte)" },
-              { value: "glossy", label: "Glossy Finish" },
-              { value: "premium", label: "Premium (Textured)" },
-              { value: "embossed", label: "Embossed" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Card Type Added",
-                description: `"${newValue}" has been added to the card types.`,
-              })
-            }}
-            addNewLabel="Add New Card Type"
-            addNewPlaceholder="Enter card type"
-            addNewDescription="Add a custom card type that's not in the list"
-            required
-          />
+          <Select value={cardType} onValueChange={setCardType}>
+            <SelectTrigger id="card-type">
+              <SelectValue placeholder="Select card type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="standard">Standard (Matte)</SelectItem>
+              <SelectItem value="glossy">Glossy Finish</SelectItem>
+              <SelectItem value="premium">Premium (Textured)</SelectItem>
+              <SelectItem value="embossed">Embossed</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="urgency">Urgency</Label>
-          <SelectWithAdd
-            value={urgency}
-            onValueChange={setUrgency}
-            placeholder="Select urgency"
-            options={[
-              { value: "standard", label: "Standard (2 weeks)" },
-              { value: "rush", label: "Rush (1 week)" },
-              { value: "urgent", label: "Urgent (3 days)" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Urgency Level Added",
-                description: `"${newValue}" has been added to the urgency levels.`,
-              })
-            }}
-            addNewLabel="Add New Urgency Level"
-            addNewPlaceholder="Enter urgency level"
-            addNewDescription="Add a custom urgency level that's not in the list"
-            required
-          />
+          <Select value={urgency} onValueChange={setUrgency}>
+            <SelectTrigger id="urgency">
+              <SelectValue placeholder="Select urgency" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="standard">Standard (2 weeks)</SelectItem>
+              <SelectItem value="rush">Rush (1 week)</SelectItem>
+              <SelectItem value="urgent">Urgent (3 days)</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2 md:col-span-2">

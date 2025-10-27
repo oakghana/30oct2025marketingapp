@@ -1,23 +1,29 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { createUserWithAuth } from "@/app/actions/user-actions"
 import { useToast } from "@/hooks/use-toast"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 
 export default function CreateUserPage() {
   const router = useRouter()
   const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([])
+  const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [ranks, setRanks] = useState<Array<{ id: number; name: string }>>([])
+  const [roles, setRoles] = useState<Array<{ id: number; name: string; display_name: string }>>([])
+  const [loadingLookups, setLoadingLookups] = useState(true)
+
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -38,6 +44,52 @@ export default function CreateUserPage() {
       canAdmin: false,
     },
   })
+
+  useEffect(() => {
+    const fetchLookupData = async () => {
+      try {
+        console.log("[v0] Fetching lookup data...")
+        const [deptRes, locRes, rankRes, roleRes] = await Promise.all([
+          fetch("/api/lookup/departments"),
+          fetch("/api/lookup/locations"),
+          fetch("/api/lookup/ranks"),
+          fetch("/api/lookup/roles"),
+        ])
+
+        if (deptRes.ok) {
+          const deptData = await deptRes.json()
+          console.log("[v0] Departments data:", deptData)
+          setDepartments(deptData.departments || deptData || [])
+        }
+        if (locRes.ok) {
+          const locData = await locRes.json()
+          console.log("[v0] Locations data:", locData)
+          setLocations(locData.locations || locData || [])
+        }
+        if (rankRes.ok) {
+          const rankData = await rankRes.json()
+          console.log("[v0] Ranks data:", rankData)
+          setRanks(rankData.ranks || rankData || [])
+        }
+        if (roleRes.ok) {
+          const roleData = await roleRes.json()
+          console.log("[v0] Roles data:", roleData)
+          setRoles(roleData.roles || roleData || [])
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching lookup data:", error)
+        toast({
+          title: "Warning",
+          description: "Some dropdown options may not be available",
+          variant: "destructive",
+        })
+      } finally {
+        setLoadingLookups(false)
+      }
+    }
+
+    fetchLookupData()
+  }, [toast])
 
   const showDepartmentAndRank = formData.userType !== "non-staff"
 
@@ -94,6 +146,39 @@ export default function CreateUserPage() {
     }
   }
 
+  const refetchLookupData = async () => {
+    setLoadingLookups(true)
+    try {
+      const [deptRes, locRes, rankRes, roleRes] = await Promise.all([
+        fetch("/api/lookup/departments"),
+        fetch("/api/lookup/locations"),
+        fetch("/api/lookup/ranks"),
+        fetch("/api/lookup/roles"),
+      ])
+
+      if (deptRes.ok) {
+        const deptData = await deptRes.json()
+        setDepartments(deptData.departments || deptData || [])
+      }
+      if (locRes.ok) {
+        const locData = await locRes.json()
+        setLocations(locData.locations || locData || [])
+      }
+      if (rankRes.ok) {
+        const rankData = await rankRes.json()
+        setRanks(rankData.ranks || rankData || [])
+      }
+      if (roleRes.ok) {
+        const roleData = await roleRes.json()
+        setRoles(roleData.roles || roleData || [])
+      }
+    } catch (error) {
+      console.error("[v0] Error refetching lookup data:", error)
+    } finally {
+      setLoadingLookups(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
@@ -115,7 +200,6 @@ export default function CreateUserPage() {
             <CardDescription>Enter the details for the new user account</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Basic Information */}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name *</Label>
@@ -178,7 +262,6 @@ export default function CreateUserPage() {
               </div>
             </div>
 
-            {/* User Type & Role */}
             <div className="space-y-2">
               <Label htmlFor="userType">User Type *</Label>
               <Select value={formData.userType} onValueChange={handleUserTypeChange}>
@@ -203,18 +286,17 @@ export default function CreateUserPage() {
                   <Select
                     value={formData.workflowRole}
                     onValueChange={(value) => setFormData({ ...formData, workflowRole: value })}
+                    disabled={loadingLookups}
                   >
                     <SelectTrigger id="workflowRole">
-                      <SelectValue placeholder="Select workflow role" />
+                      <SelectValue placeholder={loadingLookups ? "Loading roles..." : "Select workflow role"} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="staff">Staff User</SelectItem>
-                      <SelectItem value="marketing">Marketing Staff</SelectItem>
-                      <SelectItem value="accounts">Accounts Staff</SelectItem>
-                      <SelectItem value="regional-accounts">Regional Accounts</SelectItem>
-                      <SelectItem value="hod">Head of Department</SelectItem>
-                      <SelectItem value="director">Director</SelectItem>
-                      <SelectItem value="admin">Administrator</SelectItem>
+                      {roles.map((role) => (
+                        <SelectItem key={role.id} value={role.name}>
+                          {role.display_name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -222,55 +304,61 @@ export default function CreateUserPage() {
                 <div className="grid gap-4 md:grid-cols-3">
                   <div className="space-y-2">
                     <Label htmlFor="location">Location</Label>
-                    <Select
+                    <SearchableSelect
+                      items={locations.map((loc) => ({
+                        id: loc.id,
+                        name: loc.name,
+                        region: loc.region,
+                      }))}
                       value={formData.location}
                       onValueChange={(value) => setFormData({ ...formData, location: value })}
-                    >
-                      <SelectTrigger id="location">
-                        <SelectValue placeholder="Select location" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="head-office">Head Office</SelectItem>
-                        <SelectItem value="accra">Accra</SelectItem>
-                        <SelectItem value="kumasi">Kumasi</SelectItem>
-                        <SelectItem value="takoradi">Takoradi</SelectItem>
-                        <SelectItem value="tamale">Tamale</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      placeholder={loadingLookups ? "Loading..." : "Select location"}
+                      searchPlaceholder="Search locations..."
+                      emptyText="No location found."
+                      disabled={loadingLookups}
+                      allowAdd={true}
+                      addLabel="Add new location"
+                      lookupType="locations"
+                      onItemAdded={refetchLookupData}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="department">Department</Label>
-                    <Select
+                    <SearchableSelect
+                      items={departments.map((dept) => ({
+                        id: dept.id,
+                        name: dept.name,
+                      }))}
                       value={formData.department}
                       onValueChange={(value) => setFormData({ ...formData, department: value })}
-                    >
-                      <SelectTrigger id="department">
-                        <SelectValue placeholder="Select department" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="marketing">Marketing</SelectItem>
-                        <SelectItem value="finance">Finance</SelectItem>
-                        <SelectItem value="operations">Operations</SelectItem>
-                        <SelectItem value="administration">Administration</SelectItem>
-                        <SelectItem value="executive">Executive</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      placeholder={loadingLookups ? "Loading..." : "Select department"}
+                      searchPlaceholder="Search departments..."
+                      emptyText="No department found."
+                      disabled={loadingLookups}
+                      allowAdd={true}
+                      addLabel="Add new department"
+                      lookupType="departments"
+                      onItemAdded={refetchLookupData}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="rank">Rank</Label>
-                    <Select value={formData.rank} onValueChange={(value) => setFormData({ ...formData, rank: value })}>
-                      <SelectTrigger id="rank">
-                        <SelectValue placeholder="Select rank" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="staff">Staff</SelectItem>
-                        <SelectItem value="senior-staff">Senior Staff</SelectItem>
-                        <SelectItem value="manager">Manager</SelectItem>
-                        <SelectItem value="deputy-manager">Deputy Manager</SelectItem>
-                        <SelectItem value="hod">HOD</SelectItem>
-                        <SelectItem value="director">Director</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <SearchableSelect
+                      items={ranks.map((rank) => ({
+                        id: rank.id,
+                        name: rank.name,
+                      }))}
+                      value={formData.rank}
+                      onValueChange={(value) => setFormData({ ...formData, rank: value })}
+                      placeholder={loadingLookups ? "Loading..." : "Select rank"}
+                      searchPlaceholder="Search ranks..."
+                      emptyText="No rank found."
+                      disabled={loadingLookups}
+                      allowAdd={true}
+                      addLabel="Add new rank"
+                      lookupType="ranks"
+                      onItemAdded={refetchLookupData}
+                    />
                   </div>
                 </div>
 
@@ -308,86 +396,18 @@ export default function CreateUserPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <Label>Permissions</Label>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="canApproveRequests"
-                      checked={formData.permissions.canApproveRequests}
-                      onCheckedChange={(checked) =>
-                        setFormData({
-                          ...formData,
-                          permissions: { ...formData.permissions, canApproveRequests: checked as boolean },
-                        })
-                      }
-                    />
-                    <label
-                      htmlFor="canApproveRequests"
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      Can Approve Requests
-                    </label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="canProcessRequests"
-                      checked={formData.permissions.canProcessRequests}
-                      onCheckedChange={(checked) =>
-                        setFormData({
-                          ...formData,
-                          permissions: { ...formData.permissions, canProcessRequests: checked as boolean },
-                        })
-                      }
-                    />
-                    <label
-                      htmlFor="canProcessRequests"
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      Can Process Requests
-                    </label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="canInvoice"
-                      checked={formData.permissions.canInvoice}
-                      onCheckedChange={(checked) =>
-                        setFormData({
-                          ...formData,
-                          permissions: { ...formData.permissions, canInvoice: checked as boolean },
-                        })
-                      }
-                    />
-                    <label
-                      htmlFor="canInvoice"
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      Can Invoice
-                    </label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="canAdmin"
-                      checked={formData.permissions.canAdmin}
-                      onCheckedChange={(checked) =>
-                        setFormData({
-                          ...formData,
-                          permissions: { ...formData.permissions, canAdmin: checked as boolean },
-                        })
-                      }
-                    />
-                    <label
-                      htmlFor="canAdmin"
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                    >
-                      Can Admin
-                    </label>
-                  </div>
+              // User permissions are managed through the assigned role. The selected workflow role determines what actions this user can perform in the system.
+              <div className="space-y-2">
+                <Label>User Permissions</Label>
+                <div className="rounded-lg border p-4 bg-muted/50">
+                  <p className="text-sm text-muted-foreground">
+                    User permissions are managed through the assigned role. The selected workflow role determines what
+                    actions this user can perform in the system.
+                  </p>
                 </div>
               </div>
             )}
 
-            {/* Actions */}
             <div className="flex gap-4 pt-4">
               <Button type="submit" disabled={isLoading}>
                 {isLoading ? (

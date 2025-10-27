@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -123,13 +123,41 @@ export default function RoleManagementPage() {
   const [assignDialogOpen, setAssignDialogOpen] = useState(false)
   const [viewDialogOpen, setViewDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<UserAssignment | null>(null)
+
+  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([])
+  const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [rolesData, setRoles] = useState<Array<{ id: number; name: string; display_name: string }>>([])
+  const [loadingLookups, setLoadingLookups] = useState(true)
+
   const [formData, setFormData] = useState({
     userId: "",
     role: "" as UserRole,
     location: "",
     hodId: "",
-    managedDepartment: "", // Added managedDepartment field
+    managedDepartment: "",
   })
+
+  useEffect(() => {
+    const fetchLookupData = async () => {
+      try {
+        const [deptRes, locRes, roleRes] = await Promise.all([
+          fetch("/api/lookup/departments"),
+          fetch("/api/lookup/locations"),
+          fetch("/api/lookup/roles"),
+        ])
+
+        if (deptRes.ok) setDepartments(await deptRes.json())
+        if (locRes.ok) setLocations(await locRes.json())
+        if (roleRes.ok) setRoles(await roleRes.json())
+      } catch (error) {
+        console.error("[v0] Error fetching lookup data:", error)
+      } finally {
+        setLoadingLookups(false)
+      }
+    }
+
+    fetchLookupData()
+  }, [])
 
   const filteredUsers = users.filter((user) => {
     const matchesSearch =
@@ -162,18 +190,7 @@ export default function RoleManagementPage() {
     toast.success("User removed from system")
   }
 
-  const roles: UserRole[] = [
-    "admin",
-    "director",
-    "hod",
-    "marketing-head",
-    "marketing-staff",
-    "regional-marketing",
-    "regional-accounts", // Added regional-accounts role
-    "accounts",
-    "staff",
-    "non-staff",
-  ]
+  const roles: UserRole[] = rolesData.map((role) => role.name) as UserRole[]
 
   return (
     <div className="space-y-6">
@@ -245,9 +262,9 @@ export default function RoleManagementPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Roles</SelectItem>
-                {roles.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {getRoleDisplayName(role)}
+                {rolesData.map((role) => (
+                  <SelectItem key={role.id} value={role.name}>
+                    {role.display_name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -352,9 +369,9 @@ export default function RoleManagementPage() {
                   <SelectValue placeholder="Choose a role" />
                 </SelectTrigger>
                 <SelectContent>
-                  {roles.map((role) => (
-                    <SelectItem key={role} value={role}>
-                      {getRoleDisplayName(role)}
+                  {rolesData.map((role) => (
+                    <SelectItem key={role.id} value={role.name}>
+                      {role.display_name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -368,16 +385,17 @@ export default function RoleManagementPage() {
                 <Select
                   value={formData.managedDepartment}
                   onValueChange={(value) => setFormData({ ...formData, managedDepartment: value })}
+                  disabled={loadingLookups}
                 >
                   <SelectTrigger id="managedDepartment">
-                    <SelectValue placeholder="Select department to manage" />
+                    <SelectValue placeholder={loadingLookups ? "Loading..." : "Select department to manage"} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="marketing">Marketing</SelectItem>
-                    <SelectItem value="finance">Finance</SelectItem>
-                    <SelectItem value="operations">Operations</SelectItem>
-                    <SelectItem value="administration">Administration</SelectItem>
-                    <SelectItem value="executive">Executive</SelectItem>
+                    {departments.map((dept) => (
+                      <SelectItem key={dept.id} value={dept.id.toString()}>
+                        {dept.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
@@ -391,15 +409,17 @@ export default function RoleManagementPage() {
               <Select
                 value={formData.location}
                 onValueChange={(value) => setFormData({ ...formData, location: value })}
+                disabled={loadingLookups}
               >
                 <SelectTrigger id="location">
-                  <SelectValue placeholder="Select location" />
+                  <SelectValue placeholder={loadingLookups ? "Loading..." : "Select location"} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="accra">Accra</SelectItem>
-                  <SelectItem value="kumasi">Kumasi</SelectItem>
-                  <SelectItem value="takoradi">Takoradi</SelectItem>
-                  <SelectItem value="head-office">Head Office</SelectItem>
+                  {locations.map((location) => (
+                    <SelectItem key={location.id} value={location.id.toString()}>
+                      {location.name} {location.region && `(${location.region})`}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

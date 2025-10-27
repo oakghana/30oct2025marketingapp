@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,18 +10,36 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Mail, Lock, AlertCircle, ChevronDown, ChevronUp } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Mail, Lock, AlertCircle, ChevronDown, ChevronUp, User, Phone, Building2, MapPin } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import Link from "next/link"
 import Image from "next/image"
 
 export default function LandingPage() {
   const [isLoading, setIsLoading] = useState(false)
+  const [activeTab, setActiveTab] = useState("login")
   const router = useRouter()
   const { toast } = useToast()
 
+  // Login state
   const [loginEmail, setLoginEmail] = useState("")
   const [loginPassword, setLoginPassword] = useState("")
+  const [useOTP, setUseOTP] = useState(false)
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpCode, setOtpCode] = useState("")
+
+  // Registration state
+  const [regEmail, setRegEmail] = useState("")
+  const [regPassword, setRegPassword] = useState("")
+  const [regFullName, setRegFullName] = useState("")
+  const [regPhone, setRegPhone] = useState("")
+  const [regDepartment, setRegDepartment] = useState("")
+  const [regLocation, setRegLocation] = useState("")
+
+  // Lookup data
+  const [departments, setDepartments] = useState<any[]>([])
+  const [locations, setLocations] = useState<any[]>([])
+  const [lookupError, setLookupError] = useState<string | null>(null)
 
   const [errorDetails, setErrorDetails] = useState<{
     type?: string
@@ -33,10 +51,110 @@ export default function LandingPage() {
   } | null>(null)
   const [showErrorDetails, setShowErrorDetails] = useState(false)
 
+  useEffect(() => {
+    if (activeTab === "register") {
+      fetchLookupData()
+    }
+  }, [activeTab])
+
+  const fetchLookupData = async () => {
+    try {
+      const [deptRes, locRes] = await Promise.all([fetch("/api/lookup/departments"), fetch("/api/lookup/locations")])
+
+      if (deptRes.ok && locRes.ok) {
+        const deptData = await deptRes.json()
+        const locData = await locRes.json()
+        setDepartments(deptData)
+        setLocations(locData)
+        setLookupError(null)
+      } else {
+        setLookupError("Unable to load departments and locations. Please contact your administrator.")
+      }
+    } catch (error) {
+      setLookupError("Network error loading form data. Please try again.")
+    }
+  }
+
+  const handleOTPLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setErrorDetails(null)
+
+    try {
+      const response = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: loginEmail }),
+      })
+
+      const data = await response.json()
+
+      if (response.ok) {
+        setOtpSent(true)
+      } else {
+        toast({
+          title: "OTP Failed",
+          description: data.error || "Unable to send OTP",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      toast({
+        title: "Connection Error",
+        description: "Unable to reach the server",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleVerifyOTP = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setErrorDetails(null)
+
+    try {
+      const response = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, token: otpCode }),
+      })
+
+      const data = await response.json()
+
+      if (response.ok) {
+        localStorage.setItem("mockUserRole", data.user.role)
+        localStorage.setItem("mockUserId", data.user.id)
+        localStorage.setItem("mockUserActive", data.user.is_active)
+
+        if (data.user.is_active) {
+          router.push("/dashboard")
+        } else {
+          router.push("/welcome")
+        }
+      } else {
+        toast({
+          title: "Verification Failed",
+          description: data.error || "Invalid OTP code",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      toast({
+        title: "Connection Error",
+        description: "Unable to reach the server",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    setErrorDetails(null) // Clear previous errors
+    setErrorDetails(null)
 
     try {
       const response = await fetch("/api/auth/login", {
@@ -67,7 +185,6 @@ export default function LandingPage() {
         }
       } else {
         setErrorDetails(data.errorDetails || null)
-
         toast({
           title: "Login Failed",
           description: data.errorDetails?.message || data.error || "Invalid credentials",
@@ -81,6 +198,53 @@ export default function LandingPage() {
         hint: "Please check your internet connection and try again.",
       })
 
+      toast({
+        title: "Connection Error",
+        description: "Unable to reach the server",
+        variant: "destructive",
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsLoading(true)
+    setErrorDetails(null)
+
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: regEmail,
+          password: regPassword,
+          full_name: regFullName,
+          phone: regPhone,
+          department_id: Number.parseInt(regDepartment),
+          location_id: Number.parseInt(regLocation),
+        }),
+      })
+
+      const data = await response.json()
+
+      if (response.ok) {
+        toast({
+          title: "Registration Successful",
+          description: "Your account has been created. Please wait for admin approval.",
+        })
+        setActiveTab("login")
+        setLoginEmail(regEmail)
+      } else {
+        setErrorDetails(data.errorDetails || null)
+        toast({
+          title: "Registration Failed",
+          description: data.error || "Unable to create account",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
       toast({
         title: "Connection Error",
         description: "Unable to reach the server",
@@ -128,7 +292,7 @@ export default function LandingPage() {
               />
             </div>
             <h2 className="mb-2 text-3xl font-bold tracking-tight text-foreground">Welcome Back</h2>
-            <p className="text-muted-foreground">Sign in to your account</p>
+            <p className="text-muted-foreground">Sign in to your account or register</p>
           </div>
 
           {errorDetails && (
@@ -166,15 +330,6 @@ export default function LandingPage() {
                         <strong>Details:</strong> {errorDetails.details}
                       </p>
                     )}
-                    {errorDetails.code === "42501" && (
-                      <div className="mt-2 pt-2 border-t border-destructive/20">
-                        <p className="font-bold">RLS Permission Error</p>
-                        <p className="mt-1">This is a Row Level Security policy issue. Run the RLS setup script:</p>
-                        <code className="block mt-1 p-2 bg-background/50 rounded">
-                          scripts/11-fix-rls-recursion.sql
-                        </code>
-                      </div>
-                    )}
                   </div>
                 )}
               </AlertDescription>
@@ -184,70 +339,225 @@ export default function LandingPage() {
           <Card>
             <CardHeader>
               <CardTitle>Account Access</CardTitle>
-              <CardDescription>Login to continue</CardDescription>
+              <CardDescription>Login or register to continue</CardDescription>
             </CardHeader>
             <CardContent>
-              <Tabs defaultValue="login" className="w-full">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="login">Login</TabsTrigger>
-                  <TabsTrigger value="register" disabled>
-                    Register
-                  </TabsTrigger>
+                  <TabsTrigger value="register">Register</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="login">
-                  <form onSubmit={handleLogin} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="login-email">Email</Label>
-                      <div className="relative">
-                        <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                  {otpSent ? (
+                    <form onSubmit={handleVerifyOTP} className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="otp-code">Enter OTP Code</Label>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          We've sent a 6-digit code to <strong>{loginEmail}</strong>
+                        </p>
                         <Input
-                          id="login-email"
-                          type="email"
-                          placeholder="your.email@qccgh.com"
-                          value={loginEmail}
-                          onChange={(e) => setLoginEmail(e.target.value)}
-                          className="pl-10"
+                          id="otp-code"
+                          type="text"
+                          placeholder="Enter 6-digit code"
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value)}
+                          maxLength={6}
+                          className="text-center text-2xl tracking-widest"
                           required
                         />
                       </div>
-                    </div>
 
-                    <div className="space-y-2">
-                      <Label htmlFor="login-password">Password</Label>
-                      <div className="relative">
-                        <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                        <Input
-                          id="login-password"
-                          type="password"
-                          placeholder="Enter your password"
-                          value={loginPassword}
-                          onChange={(e) => setLoginPassword(e.target.value)}
-                          className="pl-10"
-                          required
-                        />
+                      <Button type="submit" className="w-full" disabled={isLoading || otpCode.length !== 6}>
+                        {isLoading ? "Verifying..." : "Verify OTP"}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full bg-transparent"
+                        onClick={() => {
+                          setOtpSent(false)
+                          setOtpCode("")
+                        }}
+                      >
+                        Back to Login
+                      </Button>
+                    </form>
+                  ) : (
+                    <form onSubmit={useOTP ? handleOTPLogin : handleLogin} className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="login-email">Email</Label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="login-email"
+                            type="email"
+                            placeholder="your.email@qccgh.com"
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            className="pl-10"
+                            required
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    <Button type="submit" className="w-full" disabled={isLoading}>
-                      {isLoading ? "Signing in..." : "Sign In"}
-                    </Button>
+                      {!useOTP && (
+                        <div className="space-y-2">
+                          <Label htmlFor="login-password">Password</Label>
+                          <div className="relative">
+                            <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                            <Input
+                              id="login-password"
+                              type="password"
+                              placeholder="Enter your password"
+                              value={loginPassword}
+                              onChange={(e) => setLoginPassword(e.target.value)}
+                              className="pl-10"
+                              required
+                            />
+                          </div>
+                        </div>
+                      )}
 
-                    <div className="space-y-2 pt-4 border-t">
-                      <p className="text-xs text-center text-muted-foreground">Test Accounts:</p>
+                      <div className="flex items-center justify-between">
+                        <Button
+                          type="button"
+                          variant="link"
+                          className="p-0 h-auto text-sm"
+                          onClick={() => setUseOTP(!useOTP)}
+                        >
+                          {useOTP ? "Use password instead" : "Use OTP instead"}
+                        </Button>
+                      </div>
+
+                      <Button type="submit" className="w-full" disabled={isLoading}>
+                        {isLoading ? "Processing..." : useOTP ? "Send OTP" : "Sign In"}
+                      </Button>
+                    </form>
+                  )}
+                </TabsContent>
+
+                <TabsContent value="register">
+                  {lookupError ? (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>Setup Required</AlertTitle>
+                      <AlertDescription>{lookupError}</AlertDescription>
+                    </Alert>
+                  ) : (
+                    <form onSubmit={handleRegister} className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-name">Full Name</Label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="reg-name"
+                            type="text"
+                            placeholder="John Doe"
+                            value={regFullName}
+                            onChange={(e) => setRegFullName(e.target.value)}
+                            className="pl-10"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-email">Email</Label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="reg-email"
+                            type="email"
+                            placeholder="your.email@qccgh.com"
+                            value={regEmail}
+                            onChange={(e) => setRegEmail(e.target.value)}
+                            className="pl-10"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-password">Password</Label>
+                        <div className="relative">
+                          <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="reg-password"
+                            type="password"
+                            placeholder="Create a password"
+                            value={regPassword}
+                            onChange={(e) => setRegPassword(e.target.value)}
+                            className="pl-10"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-phone">Phone</Label>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            id="reg-phone"
+                            type="tel"
+                            placeholder="+233 XX XXX XXXX"
+                            value={regPhone}
+                            onChange={(e) => setRegPhone(e.target.value)}
+                            className="pl-10"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-department">Department</Label>
+                        <div className="relative">
+                          <Building2 className="absolute left-3 top-3 h-4 w-4 text-muted-foreground z-10" />
+                          <Select value={regDepartment} onValueChange={setRegDepartment} required>
+                            <SelectTrigger className="pl-10">
+                              <SelectValue placeholder="Select department" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {departments.map((dept) => (
+                                <SelectItem key={dept.id} value={dept.id.toString()}>
+                                  {dept.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="reg-location">Location</Label>
+                        <div className="relative">
+                          <MapPin className="absolute left-3 top-3 h-4 w-4 text-muted-foreground z-10" />
+                          <Select value={regLocation} onValueChange={setRegLocation} required>
+                            <SelectTrigger className="pl-10">
+                              <SelectValue placeholder="Select location" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {locations.map((loc) => (
+                                <SelectItem key={loc.id} value={loc.id.toString()}>
+                                  {loc.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      <Button type="submit" className="w-full" disabled={isLoading}>
+                        {isLoading ? "Creating Account..." : "Register"}
+                      </Button>
+
                       <p className="text-xs text-center text-muted-foreground">
-                        Admin: ohemengappiah@qccgh.com / ghana
+                        Your account will be reviewed by an administrator before activation
                       </p>
-                      <p className="text-xs text-center text-muted-foreground">Marketing: yp@gmail.com / password</p>
-                    </div>
-
-                    <p className="text-xs text-center text-muted-foreground mt-4">
-                      Need to set up admin accounts?{" "}
-                      <Link href="/create-admin" className="underline font-medium">
-                        Create Admin Accounts
-                      </Link>
-                    </p>
-                  </form>
+                    </form>
+                  )}
                 </TabsContent>
               </Tabs>
             </CardContent>

@@ -1,12 +1,64 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { mockPestRequests } from "@/lib/mock-data"
-import { CheckCircle, XCircle, Clock } from "lucide-react"
-import type { MockUser } from "@/lib/mock-auth"
+"use client"
 
-export function DirectorDashboard({ user }: { user: MockUser }) {
-  const pendingDirectorApproval = mockPestRequests.filter((r) => r.requestStatus === "director_review").length
-  const approvedRequests = mockPestRequests.filter((r) => r.directorApprovedBy).length
-  const rejectedRequests = mockPestRequests.filter((r) => r.requestStatus === "rejected").length
+import { useEffect, useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CheckCircle, XCircle, Clock } from "lucide-react"
+
+interface DirectorStats {
+  totalRequests: number
+  pendingApprovals: number
+  totalRevenue: number
+  activeUsers: number
+}
+
+interface PestRequest {
+  id: string
+  request_number: string
+  client_name: string
+  service_types: string[]
+  status: string
+}
+
+export function DirectorDashboard() {
+  const [stats, setStats] = useState<DirectorStats>({
+    totalRequests: 0,
+    pendingApprovals: 0,
+    totalRevenue: 0,
+    activeUsers: 0,
+  })
+  const [pendingRequests, setPendingRequests] = useState<PestRequest[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const [statsRes, requestsRes] = await Promise.all([
+          fetch("/api/dashboard/director-stats"),
+          fetch("/api/pest-requests?status=director_review"),
+        ])
+
+        if (statsRes.ok) {
+          const statsData = await statsRes.json()
+          setStats(statsData)
+        }
+
+        if (requestsRes.ok) {
+          const requestsData = await requestsRes.json()
+          setPendingRequests(requestsData.requests || [])
+        }
+      } catch (error) {
+        console.error("Error fetching director dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  if (loading) {
+    return <div className="flex items-center justify-center p-8">Loading...</div>
+  }
 
   return (
     <div className="space-y-6">
@@ -22,30 +74,30 @@ export function DirectorDashboard({ user }: { user: MockUser }) {
             <Clock className="h-4 w-4 text-warning" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{pendingDirectorApproval}</div>
+            <div className="text-2xl font-bold">{stats.pendingApprovals}</div>
             <p className="text-xs text-muted-foreground">Awaiting your review</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Approved</CardTitle>
+            <CardTitle className="text-sm font-medium">Total Requests</CardTitle>
             <CheckCircle className="h-4 w-4 text-success" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{approvedRequests}</div>
-            <p className="text-xs text-muted-foreground">Total approved by you</p>
+            <div className="text-2xl font-bold">{stats.totalRequests}</div>
+            <p className="text-xs text-muted-foreground">All time requests</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Rejected</CardTitle>
-            <XCircle className="h-4 w-4 text-destructive" />
+            <CardTitle className="text-sm font-medium">Active Users</CardTitle>
+            <XCircle className="h-4 w-4 text-info" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{rejectedRequests}</div>
-            <p className="text-xs text-muted-foreground">Declined requests</p>
+            <div className="text-2xl font-bold">{stats.activeUsers}</div>
+            <p className="text-xs text-muted-foreground">System users</p>
           </CardContent>
         </Card>
       </div>
@@ -56,21 +108,21 @@ export function DirectorDashboard({ user }: { user: MockUser }) {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {mockPestRequests
-              .filter((r) => r.requestStatus === "director_review")
-              .map((request) => (
-                <div key={request.id} className="flex items-center justify-between rounded-lg border p-4">
-                  <div>
-                    <p className="font-medium">{request.clientName}</p>
-                    <p className="text-sm text-muted-foreground">{request.requestNumber}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Services: {request.serviceTypes.join(", ")}</p>
-                  </div>
-                  <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-medium text-warning">
-                    Pending Review
-                  </span>
+            {pendingRequests.map((request) => (
+              <div key={request.id} className="flex items-center justify-between rounded-lg border p-4">
+                <div>
+                  <p className="font-medium">{request.client_name}</p>
+                  <p className="text-sm text-muted-foreground">{request.request_number}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Services: {request.service_types?.join(", ") || "N/A"}
+                  </p>
                 </div>
-              ))}
-            {mockPestRequests.filter((r) => r.requestStatus === "director_review").length === 0 && (
+                <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-medium text-warning">
+                  Pending Review
+                </span>
+              </div>
+            ))}
+            {pendingRequests.length === 0 && (
               <p className="text-center text-sm text-muted-foreground">No pending approvals</p>
             )}
           </div>

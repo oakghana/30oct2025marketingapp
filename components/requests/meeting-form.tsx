@@ -2,13 +2,13 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { SelectWithAdd } from "@/components/ui/select-with-add"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 
 export function MeetingForm() {
@@ -17,6 +17,32 @@ export function MeetingForm() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [meetingType, setMeetingType] = useState("")
   const [duration, setDuration] = useState("")
+  const [location, setLocation] = useState("")
+
+  const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [loadingLocations, setLoadingLocations] = useState(true)
+
+  useEffect(() => {
+    const fetchLocations = async () => {
+      try {
+        const response = await fetch("/api/lookup/locations")
+        if (response.ok) {
+          setLocations(await response.json())
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching locations:", error)
+        toast({
+          title: "Warning",
+          description: "Unable to load locations",
+          variant: "destructive",
+        })
+      } finally {
+        setLoadingLocations(false)
+      }
+    }
+
+    fetchLocations()
+  }, [toast])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -44,28 +70,18 @@ export function MeetingForm() {
 
         <div className="space-y-2">
           <Label htmlFor="meeting-type">Meeting Type</Label>
-          <SelectWithAdd
-            value={meetingType}
-            onValueChange={setMeetingType}
-            placeholder="Select meeting type"
-            options={[
-              { value: "initial", label: "Initial Consultation" },
-              { value: "follow-up", label: "Follow-up Meeting" },
-              { value: "presentation", label: "Service Presentation" },
-              { value: "review", label: "Quarterly Review" },
-              { value: "contract", label: "Contract Discussion" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Meeting Type Added",
-                description: `"${newValue}" has been added to the meeting types.`,
-              })
-            }}
-            addNewLabel="Add New Meeting Type"
-            addNewPlaceholder="Enter meeting type"
-            addNewDescription="Add a custom meeting type that's not in the list"
-            required
-          />
+          <Select value={meetingType} onValueChange={setMeetingType}>
+            <SelectTrigger id="meeting-type">
+              <SelectValue placeholder="Select meeting type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="initial">Initial Consultation</SelectItem>
+              <SelectItem value="follow-up">Follow-up Meeting</SelectItem>
+              <SelectItem value="presentation">Service Presentation</SelectItem>
+              <SelectItem value="review">Quarterly Review</SelectItem>
+              <SelectItem value="contract">Contract Discussion</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
@@ -80,33 +96,34 @@ export function MeetingForm() {
 
         <div className="space-y-2">
           <Label htmlFor="location">Location</Label>
-          <Input id="location" placeholder="e.g., Client Office, Our Office" required />
+          <Select value={location} onValueChange={setLocation} disabled={loadingLocations}>
+            <SelectTrigger id="location">
+              <SelectValue placeholder={loadingLocations ? "Loading..." : "Select location"} />
+            </SelectTrigger>
+            <SelectContent>
+              {locations.map((loc) => (
+                <SelectItem key={loc.id} value={loc.id.toString()}>
+                  {loc.name} {loc.region && `(${loc.region})`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="duration">Expected Duration (hours)</Label>
-          <SelectWithAdd
-            value={duration}
-            onValueChange={setDuration}
-            placeholder="Select duration"
-            options={[
-              { value: "0.5", label: "30 minutes" },
-              { value: "1", label: "1 hour" },
-              { value: "1.5", label: "1.5 hours" },
-              { value: "2", label: "2 hours" },
-              { value: "3", label: "3 hours" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Duration Added",
-                description: `"${newValue}" has been added to the duration options.`,
-              })
-            }}
-            addNewLabel="Add New Duration"
-            addNewPlaceholder="Enter duration (e.g., 4 hours)"
-            addNewDescription="Add a custom duration that's not in the list"
-            required
-          />
+          <Select value={duration} onValueChange={setDuration}>
+            <SelectTrigger id="duration">
+              <SelectValue placeholder="Select duration" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0.5">30 minutes</SelectItem>
+              <SelectItem value="1">1 hour</SelectItem>
+              <SelectItem value="1.5">1.5 hours</SelectItem>
+              <SelectItem value="2">2 hours</SelectItem>
+              <SelectItem value="3">3 hours</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">

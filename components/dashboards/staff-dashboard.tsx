@@ -1,17 +1,62 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { mockPestRequests } from "@/lib/mock-data"
-import { FileText, Clock, CheckCircle, XCircle } from "lucide-react"
-import type { MockUser } from "@/lib/mock-auth"
+"use client"
 
-export function StaffDashboard({ user }: { user: MockUser }) {
-  const myRequests = mockPestRequests.filter((r) => r.createdBy === user.id)
-  const pendingRequests = myRequests.filter(
-    (r) => r.requestStatus === "submitted" || r.requestStatus === "hod_review" || r.requestStatus === "director_review",
-  ).length
-  const approvedRequests = myRequests.filter(
-    (r) => r.requestStatus === "approved" || r.requestStatus === "in_progress" || r.requestStatus === "completed",
-  ).length
-  const rejectedRequests = myRequests.filter((r) => r.requestStatus === "rejected").length
+import { useEffect, useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { FileText, Clock, CheckCircle, XCircle } from "lucide-react"
+
+interface StaffStats {
+  myRequests: number
+  pendingRequests: number
+  approvedRequests: number
+}
+
+interface PestRequest {
+  id: string
+  request_number: string
+  client_name: string
+  status: string
+  created_at: string
+}
+
+export function StaffDashboard() {
+  const [stats, setStats] = useState<StaffStats>({
+    myRequests: 0,
+    pendingRequests: 0,
+    approvedRequests: 0,
+  })
+  const [recentRequests, setRecentRequests] = useState<PestRequest[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const [statsRes, requestsRes] = await Promise.all([
+          fetch("/api/dashboard/staff-stats"),
+          fetch("/api/pest-requests?limit=5"),
+        ])
+
+        if (statsRes.ok) {
+          const statsData = await statsRes.json()
+          setStats(statsData)
+        }
+
+        if (requestsRes.ok) {
+          const requestsData = await requestsRes.json()
+          setRecentRequests(requestsData.requests || [])
+        }
+      } catch (error) {
+        console.error("Error fetching staff dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  if (loading) {
+    return <div className="flex items-center justify-center p-8">Loading...</div>
+  }
 
   return (
     <div className="space-y-6">
@@ -27,7 +72,7 @@ export function StaffDashboard({ user }: { user: MockUser }) {
             <FileText className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{myRequests.length}</div>
+            <div className="text-2xl font-bold">{stats.myRequests}</div>
             <p className="text-xs text-muted-foreground">Total submitted</p>
           </CardContent>
         </Card>
@@ -38,7 +83,7 @@ export function StaffDashboard({ user }: { user: MockUser }) {
             <Clock className="h-4 w-4 text-warning" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{pendingRequests}</div>
+            <div className="text-2xl font-bold">{stats.pendingRequests}</div>
             <p className="text-xs text-muted-foreground">Under review</p>
           </CardContent>
         </Card>
@@ -49,7 +94,7 @@ export function StaffDashboard({ user }: { user: MockUser }) {
             <CheckCircle className="h-4 w-4 text-success" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{approvedRequests}</div>
+            <div className="text-2xl font-bold">{stats.approvedRequests}</div>
             <p className="text-xs text-muted-foreground">Approved requests</p>
           </CardContent>
         </Card>
@@ -60,7 +105,9 @@ export function StaffDashboard({ user }: { user: MockUser }) {
             <XCircle className="h-4 w-4 text-destructive" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{rejectedRequests}</div>
+            <div className="text-2xl font-bold">
+              {stats.myRequests - stats.pendingRequests - stats.approvedRequests}
+            </div>
             <p className="text-xs text-muted-foreground">Declined requests</p>
           </CardContent>
         </Card>
@@ -72,29 +119,31 @@ export function StaffDashboard({ user }: { user: MockUser }) {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {myRequests.slice(0, 5).map((request) => (
+            {recentRequests.map((request) => (
               <div key={request.id} className="flex items-center justify-between rounded-lg border p-4">
                 <div>
-                  <p className="font-medium">{request.clientName}</p>
-                  <p className="text-sm text-muted-foreground">{request.requestNumber}</p>
+                  <p className="font-medium">{request.client_name}</p>
+                  <p className="text-sm text-muted-foreground">{request.request_number}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Submitted: {new Date(request.createdAt).toLocaleDateString()}
+                    Submitted: {new Date(request.created_at).toLocaleDateString()}
                   </p>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    request.requestStatus === "approved" || request.requestStatus === "completed"
+                    request.status === "approved" || request.status === "completed"
                       ? "bg-success/10 text-success"
-                      : request.requestStatus === "rejected"
+                      : request.status === "rejected"
                         ? "bg-destructive/10 text-destructive"
                         : "bg-warning/10 text-warning"
                   }`}
                 >
-                  {request.requestStatus.replace("_", " ")}
+                  {request.status.replace("_", " ")}
                 </span>
               </div>
             ))}
-            {myRequests.length === 0 && <p className="text-center text-sm text-muted-foreground">No requests yet</p>}
+            {recentRequests.length === 0 && (
+              <p className="text-center text-sm text-muted-foreground">No requests yet</p>
+            )}
           </div>
         </CardContent>
       </Card>

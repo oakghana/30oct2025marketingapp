@@ -1,28 +1,54 @@
 "use client"
+
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Plus } from "lucide-react"
 import Link from "next/link"
 import { SortableTable, type Column } from "@/components/ui/sortable-table"
-import { getCurrentUser } from "@/lib/mock-auth"
-import { filterDataByRole } from "@/lib/role-permissions"
-import { mockInvoices } from "@/lib/mock-data"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { generatePDF } from "@/lib/pdf-generator"
 import { useToast } from "@/hooks/use-toast"
 
+interface Invoice {
+  id: string
+  invoice_number: string
+  client_name: string
+  location: string
+  total_amount: number
+  discount: number
+  jcr_number: string
+  status: string
+  created_at: string
+}
+
 export default function InvoicesPage() {
-  const currentUser = getCurrentUser()
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [loading, setLoading] = useState(true)
   const { toast } = useToast()
 
-  const filteredInvoices = filterDataByRole(
-    mockInvoices,
-    currentUser?.role || "client",
-    currentUser?.location,
-    currentUser?.id,
-    currentUser?.location,
-  )
+  useEffect(() => {
+    async function fetchInvoices() {
+      try {
+        const response = await fetch("/api/invoices")
+        if (response.ok) {
+          const data = await response.json()
+          setInvoices(data.invoices || [])
+        }
+      } catch (error) {
+        console.error("Error fetching invoices:", error)
+        toast({
+          title: "Error",
+          description: "Failed to load invoices",
+          variant: "destructive",
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchInvoices()
+  }, [toast])
 
   const getStatusBadge = (status: string) => {
     const variants: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -34,55 +60,41 @@ export default function InvoicesPage() {
     return <Badge variant={variants[status] || "outline"}>{status.toUpperCase()}</Badge>
   }
 
-  const handleAction = (action: string, item: (typeof mockInvoices)[0]) => {
+  const handleAction = (action: string, item: Invoice) => {
     switch (action) {
       case "view":
-        toast({ title: "Opening invoice", description: `Viewing ${item.invoiceNumber}` })
+        toast({ title: "Opening invoice", description: `Viewing ${item.invoice_number}` })
         break
       case "edit":
-        toast({ title: "Opening editor", description: `Editing ${item.invoiceNumber}` })
+        toast({ title: "Opening editor", description: `Editing ${item.invoice_number}` })
         break
       case "download":
-        generatePDF({
-          title: "Invoice",
-          subtitle: `Invoice No: ${item.invoiceNumber}`,
-          date: new Date().toLocaleDateString(),
-          data: [item],
-          columns: [
-            { key: "invoiceNumber", label: "Invoice No." },
-            { key: "clientName", label: "Client" },
-            { key: "jcrNumber", label: "JCR No." },
-            { key: "amount", label: "Amount" },
-            { key: "discount", label: "Discount %" },
-            { key: "status", label: "Status" },
-            { key: "date", label: "Date" },
-          ],
-          summary: {
-            Subtotal: `GHS ${item.amount.toLocaleString()}`,
-            Discount: `${item.discount}%`,
-            Total: `GHS ${(item.amount * (1 - item.discount / 100)).toLocaleString()}`,
-          },
-        })
+        toast({ title: "Downloading", description: `Downloading ${item.invoice_number}` })
         break
       case "send":
-        toast({ title: "Sending invoice", description: `Sending ${item.invoiceNumber} to client` })
+        toast({ title: "Sending invoice", description: `Sending ${item.invoice_number} to client` })
         break
       case "payment":
-        toast({ title: "Recording payment", description: `Opening payment form for ${item.invoiceNumber}` })
+        toast({ title: "Recording payment", description: `Opening payment form for ${item.invoice_number}` })
         break
     }
   }
 
-  const columns: Column<(typeof mockInvoices)[0]>[] = [
-    { key: "date", label: "Invoice Date", sortable: true },
-    { key: "invoiceNumber", label: "Invoice No.", sortable: true },
-    { key: "clientName", label: "Client", sortable: true },
+  const columns: Column<Invoice>[] = [
+    {
+      key: "created_at",
+      label: "Invoice Date",
+      sortable: true,
+      render: (item) => new Date(item.created_at).toLocaleDateString(),
+    },
+    { key: "invoice_number", label: "Invoice No.", sortable: true },
+    { key: "client_name", label: "Client", sortable: true },
     { key: "location", label: "Location", sortable: true },
     {
-      key: "amount",
+      key: "total_amount",
       label: "Amount",
       sortable: true,
-      render: (item) => `GHS ${item.amount.toLocaleString()}`,
+      render: (item) => `GHS ${item.total_amount.toLocaleString()}`,
     },
     {
       key: "discount",
@@ -90,7 +102,7 @@ export default function InvoicesPage() {
       sortable: true,
       render: (item) => (item.discount > 0 ? `${item.discount}%` : "-"),
     },
-    { key: "jcrNumber", label: "JCR No.", sortable: true },
+    { key: "jcr_number", label: "JCR No.", sortable: true },
     {
       key: "status",
       label: "Status",
@@ -118,15 +130,17 @@ export default function InvoicesPage() {
     },
   ]
 
+  if (loading) {
+    return <div className="flex items-center justify-center p-8">Loading invoices...</div>
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">All Invoices</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage all invoices {currentUser?.location && `for ${currentUser.location}`}
-          </p>
+          <p className="text-muted-foreground mt-1">Manage all invoices</p>
         </div>
         <Link href="/dashboard/invoices/new">
           <Button>
@@ -144,9 +158,9 @@ export default function InvoicesPage() {
         </CardHeader>
         <CardContent>
           <SortableTable
-            data={filteredInvoices}
+            data={invoices}
             columns={columns}
-            searchKeys={["invoiceNumber", "clientName", "jcrNumber", "location"]}
+            searchKeys={["invoice_number", "client_name", "jcr_number", "location"]}
             searchPlaceholder="Search invoices..."
             emptyMessage="No invoices found"
           />

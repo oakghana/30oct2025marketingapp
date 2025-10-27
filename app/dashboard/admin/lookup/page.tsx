@@ -16,57 +16,37 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Plus, Edit, Trash2, Loader2 } from "lucide-react"
-import { toast } from "sonner"
-import {
-  getChemicals,
-  getRanks,
-  getPestServices,
-  getMarketingCategories,
-  createChemical,
-  updateChemical,
-  deleteChemical,
-  createRank,
-  updateRank,
-  deleteRank,
-  createPestService,
-  updatePestService,
-  deletePestService,
-  createMarketingCategory,
-  updateMarketingCategory,
-  deleteMarketingCategory,
-} from "@/lib/supabase/queries"
-
-interface LookupItem {
-  id: string
-  value: string
-  description?: string
-  isActive: boolean
-}
-
-interface LookupCategory {
-  name: string
-  label: string
-  items: LookupItem[]
-}
+import { useToast } from "@/hooks/use-toast"
+import { Textarea } from "@/components/ui/textarea"
 
 export default function LookupDataPage() {
+  const { toast } = useToast()
+
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [chemicals, setChemicals] = useState<any[]>([])
   const [ranks, setRanks] = useState<any[]>([])
   const [pestServices, setPestServices] = useState<any[]>([])
-  const [marketingCategories, setMarketingCategories] = useState<any[]>([])
+  const [departments, setDepartments] = useState<any[]>([])
+  const [locations, setLocations] = useState<any[]>([])
+  const [clients, setClients] = useState<any[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>("chemicals")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<any | null>(null)
   const [formData, setFormData] = useState({
     name: "",
     description: "",
-    code: "",
     level: 1,
-    brand: "",
-    supplier: "",
-    cost_per_unit: 0,
-    unit_of_measure: "",
+    unit: "",
+    rate: 0,
+    status: "Active",
+    category: "",
+    region: "",
+    type: "regional",
+    address: "",
+    gps_code: "",
+    email: "",
+    phone: "",
   })
 
   useEffect(() => {
@@ -76,20 +56,38 @@ export default function LookupDataPage() {
   const loadData = async () => {
     try {
       setLoading(true)
-      const [chemicalsData, ranksData, servicesData, categoriesData] = await Promise.all([
-        getChemicals(),
-        getRanks(),
-        getPestServices(),
-        getMarketingCategories(),
+
+      const [chemicalsRes, ranksRes, servicesRes, departmentsRes, locationsRes, clientsRes] = await Promise.all([
+        fetch("/api/admin/lookup/chemicals"),
+        fetch("/api/admin/lookup/ranks"),
+        fetch("/api/admin/lookup/pest-services"),
+        fetch("/api/lookup/departments"),
+        fetch("/api/lookup/locations"),
+        fetch("/api/admin/lookup/clients"),
       ])
 
-      setChemicals(chemicalsData || [])
-      setRanks(ranksData || [])
-      setPestServices(servicesData || [])
-      setMarketingCategories(categoriesData || [])
+      const [chemicalsData, ranksData, servicesData, departmentsData, locationsData, clientsData] = await Promise.all([
+        chemicalsRes.json(),
+        ranksRes.json(),
+        servicesRes.json(),
+        departmentsRes.json(),
+        locationsRes.json(),
+        clientsRes.json(),
+      ])
+
+      setChemicals(chemicalsData.chemicals || [])
+      setRanks(ranksData.ranks || [])
+      setPestServices(servicesData.services || [])
+      setDepartments(departmentsData.departments || [])
+      setLocations(locationsData.locations || [])
+      setClients(clientsData.clients || [])
     } catch (error) {
-      console.error("Error loading lookup data:", error)
-      toast.error("Failed to load lookup data")
+      console.error("[v0] Error loading lookup data:", error)
+      toast({
+        title: "Error",
+        description: "Failed to load lookup data. Please try again.",
+        variant: "destructive",
+      })
     } finally {
       setLoading(false)
     }
@@ -100,12 +98,17 @@ export default function LookupDataPage() {
     setFormData({
       name: "",
       description: "",
-      code: "",
       level: 1,
-      brand: "",
-      supplier: "",
-      cost_per_unit: 0,
-      unit_of_measure: "",
+      unit: "",
+      rate: 0,
+      status: "Active",
+      category: "",
+      region: "",
+      type: "regional",
+      address: "",
+      gps_code: "",
+      email: "",
+      phone: "",
     })
     setDialogOpen(true)
   }
@@ -115,106 +118,162 @@ export default function LookupDataPage() {
     setFormData({
       name: item.name || item.service_name || "",
       description: item.description || "",
-      code: item.code || "",
       level: item.level || 1,
-      brand: item.brand || "",
-      supplier: item.supplier || "",
-      cost_per_unit: item.cost_per_unit || 0,
-      unit_of_measure: item.unit_of_measure || "",
+      unit: item.unit || "",
+      rate: item.rate || 0,
+      status: item.status || "Active",
+      category: item.category || "",
+      region: item.region || "",
+      type: item.type || "regional",
+      address: item.address || "",
+      gps_code: item.gps_code || "",
+      email: item.email || "",
+      phone: item.phone || "",
     })
     setDialogOpen(true)
   }
 
   const handleSave = async () => {
     if (!formData.name.trim()) {
-      toast.error("Name is required")
+      toast({
+        title: "Validation Error",
+        description: "Name is required",
+        variant: "destructive",
+      })
       return
     }
 
     try {
+      setSaving(true)
+
+      let endpoint = ""
+      const method = editingItem ? "PATCH" : "POST"
+      let body: any = {}
+
       if (selectedCategory === "chemicals") {
-        const data = {
+        endpoint = "/api/admin/lookup/chemicals"
+        body = {
+          id: editingItem?.id,
           name: formData.name,
           description: formData.description,
-          brand: formData.brand,
-          supplier: formData.supplier,
-          cost_per_unit: formData.cost_per_unit,
-          unit_of_measure: formData.unit_of_measure,
-          is_active: true,
-        }
-
-        if (editingItem) {
-          await updateChemical(editingItem.id, data)
-        } else {
-          await createChemical(data)
+          unit: formData.unit,
+          rate: formData.rate,
+          status: formData.status,
+          category: formData.category,
         }
       } else if (selectedCategory === "ranks") {
-        const data = {
+        endpoint = "/api/admin/lookup/ranks"
+        body = {
+          id: editingItem?.id,
           name: formData.name,
-          code: formData.code,
-          description: formData.description,
           level: formData.level,
-          is_active: true,
-        }
-
-        if (editingItem) {
-          await updateRank(editingItem.id, data)
-        } else {
-          await createRank(data)
         }
       } else if (selectedCategory === "pest-services") {
-        const data = {
+        endpoint = "/api/admin/lookup/pest-services"
+        body = {
+          id: editingItem?.id,
           service_name: formData.name,
           description: formData.description,
           is_active: true,
         }
-
-        if (editingItem) {
-          await updatePestService(editingItem.id, data)
-        } else {
-          await createPestService(data)
-        }
-      } else if (selectedCategory === "marketing-categories") {
-        const data = {
+      } else if (selectedCategory === "departments") {
+        endpoint = "/api/lookup/departments"
+        body = {
+          id: editingItem?.id,
           name: formData.name,
-          code: formData.code,
           description: formData.description,
-          is_active: true,
         }
-
-        if (editingItem) {
-          await updateMarketingCategory(editingItem.id, data)
-        } else {
-          await createMarketingCategory(data)
+      } else if (selectedCategory === "locations") {
+        endpoint = "/api/lookup/locations"
+        body = {
+          id: editingItem?.id,
+          name: formData.name,
+          region: formData.region,
+          type: formData.type,
+          address: formData.address,
+          gps_code: formData.gps_code,
+        }
+      } else if (selectedCategory === "clients") {
+        endpoint = "/api/admin/lookup/clients"
+        body = {
+          id: editingItem?.id,
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          address: formData.address,
         }
       }
 
-      toast.success(editingItem ? "Item updated successfully" : "Item added successfully")
+      const response = await fetch(endpoint, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || "Failed to save item")
+      }
+
+      toast({
+        title: "Success",
+        description: editingItem ? "Item updated successfully" : "Item added successfully",
+      })
       setDialogOpen(false)
       loadData()
     } catch (error) {
-      console.error("Error saving item:", error)
-      toast.error("Failed to save item")
+      console.error("[v0] Error saving item:", error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to save item",
+        variant: "destructive",
+      })
+    } finally {
+      setSaving(false)
     }
   }
 
   const handleDelete = async (itemId: string | number) => {
+    if (!confirm("Are you sure you want to delete this item?")) {
+      return
+    }
+
     try {
+      let endpoint = ""
+
       if (selectedCategory === "chemicals") {
-        await deleteChemical(itemId as string)
+        endpoint = `/api/admin/lookup/chemicals?id=${itemId}`
       } else if (selectedCategory === "ranks") {
-        await deleteRank(itemId as string)
+        endpoint = `/api/admin/lookup/ranks?id=${itemId}`
       } else if (selectedCategory === "pest-services") {
-        await deletePestService(itemId as number)
-      } else if (selectedCategory === "marketing-categories") {
-        await deleteMarketingCategory(itemId as number)
+        endpoint = `/api/admin/lookup/pest-services?id=${itemId}`
+      } else if (selectedCategory === "departments") {
+        endpoint = `/api/lookup/departments?id=${itemId}`
+      } else if (selectedCategory === "locations") {
+        endpoint = `/api/lookup/locations?id=${itemId}`
+      } else if (selectedCategory === "clients") {
+        endpoint = `/api/admin/lookup/clients?id=${itemId}`
       }
 
-      toast.success("Item deleted successfully")
+      const response = await fetch(endpoint, { method: "DELETE" })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || "Failed to delete item")
+      }
+
+      toast({
+        title: "Success",
+        description: "Item deleted successfully",
+      })
       loadData()
     } catch (error) {
-      console.error("Error deleting item:", error)
-      toast.error("Failed to delete item")
+      console.error("[v0] Error deleting item:", error)
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete item",
+        variant: "destructive",
+      })
     }
   }
 
@@ -226,8 +285,12 @@ export default function LookupDataPage() {
         return ranks
       case "pest-services":
         return pestServices
-      case "marketing-categories":
-        return marketingCategories
+      case "departments":
+        return departments
+      case "locations":
+        return locations
+      case "clients":
+        return clients
       default:
         return []
     }
@@ -242,7 +305,8 @@ export default function LookupDataPage() {
   }
 
   const currentItems = getCurrentItems()
-  const totalItems = chemicals.length + ranks.length + pestServices.length + marketingCategories.length
+  const totalItems =
+    chemicals.length + ranks.length + pestServices.length + departments.length + locations.length + clients.length
 
   return (
     <div className="space-y-6">
@@ -257,7 +321,7 @@ export default function LookupDataPage() {
             <CardTitle className="text-sm font-medium">Total Categories</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">4</div>
+            <div className="text-2xl font-bold">6</div>
             <p className="text-xs text-muted-foreground">System-wide categories</p>
           </CardContent>
         </Card>
@@ -296,11 +360,13 @@ export default function LookupDataPage() {
         </CardHeader>
         <CardContent>
           <Tabs value={selectedCategory} onValueChange={setSelectedCategory}>
-            <TabsList className="grid w-full grid-cols-4">
+            <TabsList className="grid w-full grid-cols-6">
               <TabsTrigger value="chemicals">Chemicals</TabsTrigger>
               <TabsTrigger value="ranks">Ranks</TabsTrigger>
-              <TabsTrigger value="pest-services">Pest Services</TabsTrigger>
-              <TabsTrigger value="marketing-categories">Categories</TabsTrigger>
+              <TabsTrigger value="pest-services">Services</TabsTrigger>
+              <TabsTrigger value="departments">Departments</TabsTrigger>
+              <TabsTrigger value="locations">Locations</TabsTrigger>
+              <TabsTrigger value="clients">Clients</TabsTrigger>
             </TabsList>
 
             <TabsContent value={selectedCategory} className="mt-4">
@@ -309,16 +375,20 @@ export default function LookupDataPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
-                      <TableHead>Description</TableHead>
-                      {selectedCategory === "chemicals" && <TableHead>Brand</TableHead>}
-                      {selectedCategory === "ranks" && <TableHead>Level</TableHead>}
+                      <TableHead>
+                        {selectedCategory === "chemicals" && "Unit"}
+                        {selectedCategory === "ranks" && "Level"}
+                        {selectedCategory === "locations" && "Region"}
+                        {selectedCategory === "clients" && "Email"}
+                        {(selectedCategory === "pest-services" || selectedCategory === "departments") && "Description"}
+                      </TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {currentItems.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+                        <TableCell colSpan={3} className="text-center text-muted-foreground">
                           No items found. Click "Add Item" to create one.
                         </TableCell>
                       </TableRow>
@@ -326,13 +396,14 @@ export default function LookupDataPage() {
                       currentItems.map((item) => (
                         <TableRow key={item.id}>
                           <TableCell className="font-medium">{item.name || item.service_name}</TableCell>
-                          <TableCell className="text-muted-foreground">{item.description || "-"}</TableCell>
-                          {selectedCategory === "chemicals" && (
-                            <TableCell className="text-muted-foreground">{item.brand || "-"}</TableCell>
-                          )}
-                          {selectedCategory === "ranks" && (
-                            <TableCell className="text-muted-foreground">{item.level || "-"}</TableCell>
-                          )}
+                          <TableCell className="text-muted-foreground">
+                            {selectedCategory === "chemicals" && (item.unit || "-")}
+                            {selectedCategory === "ranks" && (item.level || "-")}
+                            {selectedCategory === "locations" && (item.region || "-")}
+                            {selectedCategory === "clients" && (item.email || "-")}
+                            {(selectedCategory === "pest-services" || selectedCategory === "departments") &&
+                              (item.description || "-")}
+                          </TableCell>
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-2">
                               <Button variant="ghost" size="icon" onClick={() => handleEdit(item)}>
@@ -355,7 +426,7 @@ export default function LookupDataPage() {
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingItem ? "Edit Item" : "Add New Item"}</DialogTitle>
             <DialogDescription>
@@ -372,66 +443,159 @@ export default function LookupDataPage() {
                 placeholder="Enter name"
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Input
-                id="description"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Enter description (optional)"
-              />
-            </div>
+
+            {(selectedCategory === "pest-services" ||
+              selectedCategory === "departments" ||
+              selectedCategory === "chemicals") && (
+              <div className="space-y-2">
+                <Label htmlFor="description">Description</Label>
+                <Textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Enter description"
+                  rows={3}
+                />
+              </div>
+            )}
+
             {selectedCategory === "chemicals" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="brand">Brand</Label>
+                  <Label htmlFor="category">Category</Label>
                   <Input
-                    id="brand"
-                    value={formData.brand}
-                    onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
-                    placeholder="Enter brand"
+                    id="category"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    placeholder="e.g., Insecticide, Rodenticide"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="supplier">Supplier</Label>
+                  <Label htmlFor="unit">Unit</Label>
                   <Input
-                    id="supplier"
-                    value={formData.supplier}
-                    onChange={(e) => setFormData({ ...formData, supplier: e.target.value })}
-                    placeholder="Enter supplier"
+                    id="unit"
+                    value={formData.unit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    placeholder="e.g., LITER, CANISTER, KG"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="rate">Rate (GHS)</Label>
+                  <Input
+                    id="rate"
+                    type="number"
+                    step="0.01"
+                    value={formData.rate}
+                    onChange={(e) => setFormData({ ...formData, rate: Number.parseFloat(e.target.value) || 0 })}
+                    placeholder="Enter rate per unit"
                   />
                 </div>
               </>
             )}
+
             {selectedCategory === "ranks" && (
+              <div className="space-y-2">
+                <Label htmlFor="level">Level</Label>
+                <Input
+                  id="level"
+                  type="number"
+                  value={formData.level}
+                  onChange={(e) => setFormData({ ...formData, level: Number.parseInt(e.target.value) || 1 })}
+                  placeholder="Enter level (higher = senior)"
+                />
+              </div>
+            )}
+
+            {selectedCategory === "locations" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="code">Code</Label>
+                  <Label htmlFor="region">Region</Label>
                   <Input
-                    id="code"
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    placeholder="Enter code"
+                    id="region"
+                    value={formData.region}
+                    onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                    placeholder="e.g., Greater Accra, Ashanti"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="level">Level</Label>
+                  <Label htmlFor="type">Type</Label>
                   <Input
-                    id="level"
-                    type="number"
-                    value={formData.level}
-                    onChange={(e) => setFormData({ ...formData, level: Number.parseInt(e.target.value) })}
-                    placeholder="Enter level"
+                    id="type"
+                    value={formData.type}
+                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                    placeholder="e.g., regional, head_office, port"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address">Address</Label>
+                  <Textarea
+                    id="address"
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    placeholder="Enter address"
+                    rows={2}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="gps_code">GPS Code</Label>
+                  <Input
+                    id="gps_code"
+                    value={formData.gps_code}
+                    onChange={(e) => setFormData({ ...formData, gps_code: e.target.value })}
+                    placeholder="e.g., GA-123-4567"
+                  />
+                </div>
+              </>
+            )}
+
+            {selectedCategory === "clients" && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="Enter email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Phone</Label>
+                  <Input
+                    id="phone"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    placeholder="Enter phone number"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="address">Address</Label>
+                  <Textarea
+                    id="address"
+                    value={formData.address}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    placeholder="Enter address"
+                    rows={2}
                   />
                 </div>
               </>
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>{editingItem ? "Update" : "Add"} Item</Button>
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>{editingItem ? "Update" : "Add"} Item</>
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

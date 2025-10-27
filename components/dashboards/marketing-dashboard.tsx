@@ -1,16 +1,57 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { mockPestRequests } from "@/lib/mock-data"
-import { Briefcase, Clock, CheckCircle } from "lucide-react"
-import type { MockUser } from "@/lib/mock-auth"
+"use client"
 
-export function MarketingDashboard({ user }: { user: MockUser }) {
-  const assignedRequests = mockPestRequests.filter((r) => r.assignedTo === user.id).length
-  const inProgressRequests = mockPestRequests.filter(
-    (r) => r.assignedTo === user.id && r.requestStatus === "in_progress",
-  ).length
-  const completedRequests = mockPestRequests.filter(
-    (r) => r.assignedTo === user.id && r.requestStatus === "completed",
-  ).length
+import { useEffect, useState } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Briefcase, Clock, CheckCircle, Loader2 } from "lucide-react"
+
+interface DashboardStats {
+  assignedRequests: number
+  inProgressRequests: number
+  completedRequests: number
+  recentRequests: any[]
+}
+
+export function MarketingDashboard({ user }: { user: any }) {
+  const [stats, setStats] = useState<DashboardStats>({
+    assignedRequests: 0,
+    inProgressRequests: 0,
+    completedRequests: 0,
+    recentRequests: [],
+  })
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchStats() {
+      try {
+        const response = await fetch("/api/pest-requests")
+        const data = await response.json()
+        const requests = data.requests || []
+
+        // Filter requests assigned to current user
+        const userRequests = requests.filter((r: any) => r.assigned_to === user.id)
+
+        setStats({
+          assignedRequests: userRequests.length,
+          inProgressRequests: userRequests.filter((r: any) => r.request_status === "in_progress").length,
+          completedRequests: userRequests.filter((r: any) => r.request_status === "completed").length,
+          recentRequests: userRequests.slice(0, 5),
+        })
+      } catch (error) {
+        console.error("[v0] Error fetching marketing stats:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchStats()
+  }, [user.id])
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -26,7 +67,7 @@ export function MarketingDashboard({ user }: { user: MockUser }) {
             <Briefcase className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{assignedRequests}</div>
+            <div className="text-2xl font-bold">{stats.assignedRequests}</div>
             <p className="text-xs text-muted-foreground">Total assigned to you</p>
           </CardContent>
         </Card>
@@ -37,7 +78,7 @@ export function MarketingDashboard({ user }: { user: MockUser }) {
             <Clock className="h-4 w-4 text-warning" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{inProgressRequests}</div>
+            <div className="text-2xl font-bold">{stats.inProgressRequests}</div>
             <p className="text-xs text-muted-foreground">Currently working on</p>
           </CardContent>
         </Card>
@@ -48,7 +89,7 @@ export function MarketingDashboard({ user }: { user: MockUser }) {
             <CheckCircle className="h-4 w-4 text-success" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{completedRequests}</div>
+            <div className="text-2xl font-bold">{stats.completedRequests}</div>
             <p className="text-xs text-muted-foreground">Successfully delivered</p>
           </CardContent>
         </Card>
@@ -60,26 +101,22 @@ export function MarketingDashboard({ user }: { user: MockUser }) {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {mockPestRequests
-              .filter((r) => r.assignedTo === user.id)
-              .map((request) => (
-                <div key={request.id} className="flex items-center justify-between rounded-lg border p-4">
-                  <div>
-                    <p className="font-medium">{request.clientName}</p>
-                    <p className="text-sm text-muted-foreground">{request.requestNumber}</p>
-                  </div>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${
-                      request.requestStatus === "completed"
-                        ? "bg-success/10 text-success"
-                        : "bg-warning/10 text-warning"
-                    }`}
-                  >
-                    {request.requestStatus.replace("_", " ")}
-                  </span>
+            {stats.recentRequests.map((request) => (
+              <div key={request.id} className="flex items-center justify-between rounded-lg border p-4">
+                <div>
+                  <p className="font-medium">{request.client_name}</p>
+                  <p className="text-sm text-muted-foreground">{request.request_number}</p>
                 </div>
-              ))}
-            {mockPestRequests.filter((r) => r.assignedTo === user.id).length === 0 && (
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    request.request_status === "completed" ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
+                  }`}
+                >
+                  {request.request_status.replace("_", " ")}
+                </span>
+              </div>
+            ))}
+            {stats.recentRequests.length === 0 && (
               <p className="text-center text-sm text-muted-foreground">No assigned requests</p>
             )}
           </div>

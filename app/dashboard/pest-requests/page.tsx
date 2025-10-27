@@ -7,11 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Search, Download, Eye, Plus } from "lucide-react"
+import { Search, Eye, Plus, CheckCircle2, Circle, Clock } from "lucide-react"
 import Link from "next/link"
-import { getCurrentUser } from "@/lib/mock-auth"
-import { mockPestRequests } from "@/lib/mock-data"
-import { generatePDF } from "@/lib/pdf-utils"
 import { useToast } from "@/hooks/use-toast"
 
 export default function PestRequestsPage() {
@@ -19,92 +16,112 @@ export default function PestRequestsPage() {
   const [statusFilter, setStatusFilter] = useState("all")
   const [entriesPerPage, setEntriesPerPage] = useState(10)
   const [currentPage, setCurrentPage] = useState(1)
+  const [requests, setRequests] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
   const { toast } = useToast()
 
   useEffect(() => {
-    const currentUser = getCurrentUser()
-    setUser(currentUser)
+    const userRole = localStorage.getItem("mockUserRole")
+    const userId = localStorage.getItem("mockUserId")
+    setUser({ role: userRole, id: userId })
   }, [])
 
-  // Filter requests for current client
-  const filteredRequests = mockPestRequests.filter((request) => {
+  useEffect(() => {
+    async function fetchRequests() {
+      if (!user) return
+
+      try {
+        const response = await fetch(`/api/pest-requests?userId=${user.id}&userRole=${user.role}`)
+        const result = await response.json()
+
+        if (result.success) {
+          setRequests(result.data)
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching pest requests:", error)
+        toast({
+          title: "Error",
+          description: "Failed to load pest requests",
+          variant: "destructive",
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchRequests()
+  }, [user])
+
+  const filteredRequests = requests.filter((request) => {
     const matchesSearch =
-      request.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      request.serviceType.toLowerCase().includes(searchTerm.toLowerCase())
+      request.client?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      request.location?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      request.service_type?.toLowerCase().includes(searchTerm.toLowerCase())
 
-    const matchesStatus = statusFilter === "all" || request.status.toLowerCase() === statusFilter.toLowerCase()
+    const matchesStatus = statusFilter === "all" || request.status?.toLowerCase() === statusFilter.toLowerCase()
 
-    // Clients only see their own requests
-    const matchesUser = user?.role === "client" ? request.clientEmail === user.email : true
-
-    return matchesSearch && matchesStatus && matchesUser
+    return matchesSearch && matchesStatus
   })
 
   const totalPages = Math.ceil(filteredRequests.length / entriesPerPage)
   const startIndex = (currentPage - 1) * entriesPerPage
   const paginatedRequests = filteredRequests.slice(startIndex, startIndex + entriesPerPage)
 
-  const handleDownloadPDF = (request: any) => {
-    const pdfData = {
-      title: "Pest Control Request",
-      headers: ["Field", "Value"],
-      rows: [
-        ["Request ID", request.id],
-        ["Client Name", request.clientName],
-        ["Date Required", new Date(request.dateRequired).toLocaleDateString()],
-        ["Service Type", request.serviceType],
-        ["Location", request.location],
-        ["Status", request.status],
-        ["Priority", request.priority],
-        ["Description", request.description || "N/A"],
-      ],
-      summary: `Request submitted on ${new Date(request.createdAt).toLocaleDateString()}`,
-    }
-
-    generatePDF(pdfData)
-    toast({
-      title: "PDF Downloaded",
-      description: "Your pest control request has been downloaded.",
-    })
-  }
-
-  const handleDownloadAll = () => {
-    const pdfData = {
-      title: "All Pest Control Requests",
-      headers: ["ID", "Client", "Date", "Service Type", "Location", "Status"],
-      rows: filteredRequests.map((req) => [
-        req.id,
-        req.clientName,
-        new Date(req.dateRequired).toLocaleDateString(),
-        req.serviceType,
-        req.location,
-        req.status,
-      ]),
-      summary: `Total Requests: ${filteredRequests.length}`,
-    }
-
-    generatePDF(pdfData)
-    toast({
-      title: "PDF Downloaded",
-      description: `Downloaded ${filteredRequests.length} pest control requests.`,
-    })
-  }
-
   const getStatusColor = (status: string) => {
-    switch (status.toLowerCase()) {
+    switch (status?.toLowerCase()) {
       case "completed":
         return "bg-green-500/10 text-green-700 dark:text-green-400"
       case "pending":
         return "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
       case "in progress":
+      case "assigned":
         return "bg-blue-500/10 text-blue-700 dark:text-blue-400"
       case "cancelled":
+      case "rejected":
         return "bg-red-500/10 text-red-700 dark:text-red-400"
       default:
         return "bg-gray-500/10 text-gray-700 dark:text-gray-400"
     }
+  }
+
+  const renderWorkflowStatus = (workflow: any) => {
+    const stages = [
+      { label: "Request", completed: workflow.requestSubmitted },
+      { label: "Assigned", completed: workflow.marketingAssigned },
+      { label: "Estimate", completed: workflow.estimateCreated },
+      { label: "Approved", completed: workflow.estimateApproved },
+      { label: "Invoice", completed: workflow.invoiceGenerated },
+      { label: "Sent", completed: workflow.invoiceSent },
+      { label: "Payment", completed: workflow.paymentReceived },
+      { label: "Completed", completed: workflow.paymentCompleted },
+    ]
+
+    return (
+      <div className="flex items-center gap-1">
+        {stages.map((stage, index) => (
+          <div key={index} className="flex items-center">
+            {stage.completed ? (
+              <CheckCircle2 className="h-4 w-4 text-green-600" title={stage.label} />
+            ) : (
+              <Circle className="h-4 w-4 text-gray-300" title={stage.label} />
+            )}
+            {index < stages.length - 1 && <div className="w-2 h-0.5 bg-gray-300" />}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <Clock className="h-8 w-8 animate-spin mx-auto mb-2 text-muted-foreground" />
+          <p className="text-muted-foreground">Loading pest requests...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -112,8 +129,10 @@ export default function PestRequestsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Manage Pests Requests</h1>
-          <p className="text-muted-foreground mt-1">View and track your pest control service requests</p>
+          <h1 className="text-3xl font-bold text-foreground">Manage Pest Requests</h1>
+          <p className="text-muted-foreground mt-1">
+            View and track pest control service requests through the entire workflow
+          </p>
         </div>
         <Link href="/dashboard/requests/new?type=pest-control">
           <Button>
@@ -126,7 +145,7 @@ export default function PestRequestsPage() {
       {/* Filters and Search */}
       <Card>
         <CardHeader>
-          <CardTitle>Pests</CardTitle>
+          <CardTitle>Pest Requests</CardTitle>
           <CardDescription>Filter and search your pest control requests</CardDescription>
         </CardHeader>
         <CardContent>
@@ -164,15 +183,12 @@ export default function PestRequestsPage() {
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="assigned">Assigned</SelectItem>
                   <SelectItem value="in progress">In Progress</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
                   <SelectItem value="cancelled">Cancelled</SelectItem>
                 </SelectContent>
               </Select>
-              <Button variant="outline" onClick={handleDownloadAll}>
-                <Download className="mr-2 h-4 w-4" />
-                Export
-              </Button>
             </div>
           </div>
         </CardContent>
@@ -186,12 +202,12 @@ export default function PestRequestsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-12">S/N</TableHead>
-                  <TableHead>NAME</TableHead>
-                  <TableHead>DATE REQUIRED</TableHead>
-                  <TableHead>TYPE OF SERVICES</TableHead>
+                  <TableHead>CLIENT NAME</TableHead>
+                  <TableHead>SERVICE TYPE</TableHead>
                   <TableHead>STATUS</TableHead>
                   <TableHead>LOCATION</TableHead>
-                  <TableHead className="text-right">Take Action Here</TableHead>
+                  <TableHead>WORKFLOW PROGRESS</TableHead>
+                  <TableHead className="text-right">ACTIONS</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -205,25 +221,19 @@ export default function PestRequestsPage() {
                   paginatedRequests.map((request, index) => (
                     <TableRow key={request.id}>
                       <TableCell className="font-medium">{startIndex + index + 1}</TableCell>
-                      <TableCell className="font-medium">{request.clientName}</TableCell>
-                      <TableCell>{new Date(request.dateRequired).toLocaleDateString()}</TableCell>
-                      <TableCell>{request.serviceType}</TableCell>
+                      <TableCell className="font-medium">{request.client?.name || "N/A"}</TableCell>
+                      <TableCell>{request.service_type || "N/A"}</TableCell>
                       <TableCell>
-                        <Badge className={getStatusColor(request.status)}>{request.status}</Badge>
+                        <Badge className={getStatusColor(request.status)}>{request.status || "Pending"}</Badge>
                       </TableCell>
-                      <TableCell>{request.location}</TableCell>
+                      <TableCell>{request.location?.name || "N/A"}</TableCell>
+                      <TableCell>{renderWorkflowStatus(request.workflowStatus)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDownloadPDF(request)}
-                            title="Download PDF"
-                          >
-                            <Download className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" title="View Details">
-                            <Eye className="h-4 w-4" />
+                          <Button variant="ghost" size="sm" title="View Details" asChild>
+                            <Link href={`/dashboard/pest-requests/${request.id}`}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
                           </Button>
                         </div>
                       </TableCell>
@@ -251,7 +261,7 @@ export default function PestRequestsPage() {
                   Previous
                 </Button>
                 <div className="flex items-center gap-1">
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map((page) => (
                     <Button
                       key={page}
                       variant={currentPage === page ? "default" : "outline"}

@@ -284,9 +284,40 @@ export async function getClients() {
   return data
 }
 
+export async function getAllClients() {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("clients").select("*").order("name")
+
+  if (error) throw error
+  return data
+}
+
+export async function createClient(client: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("clients").insert(client).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function updateClient(id: number, updates: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("clients").update(updates).eq("id", id).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function deleteClient(id: number) {
+  const supabase = getSupabaseBrowserClient()
+  const { error } = await supabase.from("clients").delete().eq("id", id)
+
+  if (error) throw error
+}
+
 export async function getChemicals() {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("chemicals").select("*").eq("is_active", true).order("name")
+  const { data, error } = await supabase.from("chemicals").select("*").order("name")
 
   if (error) throw error
   return data
@@ -294,7 +325,15 @@ export async function getChemicals() {
 
 export async function createChemical(chemical: any) {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("chemicals").insert(chemical).select().single()
+  const chemicalData = {
+    name: chemical.name,
+    description: chemical.description || null,
+    unit: chemical.unit || null,
+    rate: chemical.rate || 0,
+    status: chemical.status || "Active",
+    category: chemical.category || null,
+  }
+  const { data, error } = await supabase.from("chemicals").insert(chemicalData).select().single()
 
   if (error) throw error
   return data
@@ -317,15 +356,38 @@ export async function deleteChemical(id: string) {
 
 export async function getLocations() {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("locations").select("*").eq("is_active", true).order("name")
+  const { data, error } = await supabase.from("locations").select("*").order("name")
 
   if (error) throw error
   return data
 }
 
+export async function createLocation(location: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("locations").insert(location).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function updateLocation(id: number, updates: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("locations").update(updates).eq("id", id).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function deleteLocation(id: number) {
+  const supabase = getSupabaseBrowserClient()
+  const { error } = await supabase.from("locations").delete().eq("id", id)
+
+  if (error) throw error
+}
+
 export async function getRanks() {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("ranks").select("*").eq("is_active", true).order("level")
+  const { data, error } = await supabase.from("ranks").select("*").order("level", { ascending: false })
 
   if (error) throw error
   return data
@@ -368,7 +430,12 @@ export async function getPestServices() {
 
 export async function createPestService(service: any) {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("pest_service_types").insert(service).select().single()
+  const serviceData = {
+    service_name: service.service_name,
+    description: service.description || null,
+    is_active: service.is_active !== undefined ? service.is_active : true,
+  }
+  const { data, error } = await supabase.from("pest_service_types").insert(serviceData).select().single()
 
   if (error) throw error
   return data
@@ -376,7 +443,12 @@ export async function createPestService(service: any) {
 
 export async function updatePestService(id: number, updates: any) {
   const supabase = getSupabaseBrowserClient()
-  const { data, error } = await supabase.from("pest_service_types").update(updates).eq("id", id).select().single()
+  const updateData = {
+    service_name: updates.service_name,
+    description: updates.description,
+    is_active: updates.is_active !== undefined ? updates.is_active : true,
+  }
+  const { data, error } = await supabase.from("pest_service_types").update(updateData).eq("id", id).select().single()
 
   if (error) throw error
   return data
@@ -416,6 +488,37 @@ export async function updateMarketingCategory(id: number, updates: any) {
 export async function deleteMarketingCategory(id: number) {
   const supabase = getSupabaseBrowserClient()
   const { error } = await supabase.from("marketing_categories").delete().eq("id", id)
+
+  if (error) throw error
+}
+
+export async function getDepartments() {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("departments").select("*").order("name")
+
+  if (error) throw error
+  return data
+}
+
+export async function createDepartment(department: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("departments").insert(department).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function updateDepartment(id: number, updates: any) {
+  const supabase = getSupabaseBrowserClient()
+  const { data, error } = await supabase.from("departments").update(updates).eq("id", id).select().single()
+
+  if (error) throw error
+  return data
+}
+
+export async function deleteDepartment(id: number) {
+  const supabase = getSupabaseBrowserClient()
+  const { error } = await supabase.from("departments").delete().eq("id", id)
 
   if (error) throw error
 }

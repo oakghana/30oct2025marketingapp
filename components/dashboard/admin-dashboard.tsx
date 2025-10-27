@@ -1,14 +1,78 @@
+"use client"
+
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Users, Shield, Database, Settings, Upload, Download, AlertCircle, CheckCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
 
 export function AdminDashboard() {
-  const stats = [
-    { label: "Total Users", value: "89", change: "+3 this month", icon: Users, color: "text-blue-600" },
-    { label: "Active Roles", value: "12", change: "4 custom roles", icon: Shield, color: "text-purple-600" },
-    { label: "Lookup Tables", value: "8", change: "All synced", icon: Database, color: "text-green-600" },
-    { label: "Pending Approvals", value: "5", change: "User requests", icon: AlertCircle, color: "text-amber-600" },
+  const [stats, setStats] = useState({
+    totalUsers: 0,
+    activeRoles: 0,
+    lookupTables: 8,
+    pendingApprovals: 0,
+  })
+  const [recentActivity, setRecentActivity] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchDashboardData() {
+      try {
+        const response = await fetch("/api/admin/stats")
+        const result = await response.json()
+
+        if (result.success) {
+          setStats(result.stats)
+          setRecentActivity(
+            result.recentActivity.map((log: any) => ({
+              id: log.id,
+              action: log.action || "System Action",
+              details: `${log.table_name || "System"} - ${log.user_id || "Unknown user"}`,
+              time: new Date(log.created_at).toLocaleDateString(),
+              status: "success",
+            })),
+          )
+        }
+      } catch (error) {
+        console.error("[v0] Error fetching dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchDashboardData()
+  }, [])
+
+  const statsDisplay = [
+    {
+      label: "Total Users",
+      value: loading ? "..." : stats.totalUsers.toString(),
+      change: "+3 this month",
+      icon: Users,
+      color: "text-blue-600",
+    },
+    {
+      label: "Active Roles",
+      value: loading ? "..." : stats.activeRoles.toString(),
+      change: "System roles",
+      icon: Shield,
+      color: "text-purple-600",
+    },
+    {
+      label: "Lookup Tables",
+      value: stats.lookupTables.toString(),
+      change: "All synced",
+      icon: Database,
+      color: "text-green-600",
+    },
+    {
+      label: "Pending Approvals",
+      value: loading ? "..." : stats.pendingApprovals.toString(),
+      change: "User requests",
+      icon: AlertCircle,
+      color: "text-amber-600",
+    },
   ]
 
   const quickActions = [
@@ -56,19 +120,6 @@ export function AdminDashboard() {
     },
   ]
 
-  const recentActivity = [
-    { id: 1, action: "User Created", details: "John Doe - Marketing Staff", time: "2 hours ago", status: "success" },
-    {
-      id: 2,
-      action: "Role Updated",
-      details: "Regional Marketing - Permissions modified",
-      time: "4 hours ago",
-      status: "success",
-    },
-    { id: 3, action: "Data Import", details: "50 pest requests imported", time: "1 day ago", status: "success" },
-    { id: 4, action: "User Approval", details: "3 users pending approval", time: "2 days ago", status: "pending" },
-  ]
-
   return (
     <div className="space-y-6">
       {/* Welcome Section */}
@@ -79,7 +130,7 @@ export function AdminDashboard() {
 
       {/* Stats Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => {
+        {statsDisplay.map((stat) => {
           const Icon = stat.icon
           return (
             <Card key={stat.label}>
@@ -128,24 +179,30 @@ export function AdminDashboard() {
           <CardDescription>Latest system changes and updates</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {recentActivity.map((activity) => (
-              <div key={activity.id} className="flex items-center justify-between border-b pb-3 last:border-0">
-                <div className="flex items-center gap-3">
-                  {activity.status === "success" ? (
-                    <CheckCircle className="h-5 w-5 text-green-600" />
-                  ) : (
-                    <AlertCircle className="h-5 w-5 text-amber-600" />
-                  )}
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-foreground">{activity.action}</p>
-                    <p className="text-xs text-muted-foreground">{activity.details}</p>
+          {loading ? (
+            <p className="text-sm text-muted-foreground text-center py-4">Loading activity...</p>
+          ) : recentActivity.length > 0 ? (
+            <div className="space-y-4">
+              {recentActivity.map((activity) => (
+                <div key={activity.id} className="flex items-center justify-between border-b pb-3 last:border-0">
+                  <div className="flex items-center gap-3">
+                    {activity.status === "success" ? (
+                      <CheckCircle className="h-5 w-5 text-green-600" />
+                    ) : (
+                      <AlertCircle className="h-5 w-5 text-amber-600" />
+                    )}
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium text-foreground">{activity.action}</p>
+                      <p className="text-xs text-muted-foreground">{activity.details}</p>
+                    </div>
                   </div>
+                  <span className="text-xs text-muted-foreground">{activity.time}</span>
                 </div>
-                <span className="text-xs text-muted-foreground">{activity.time}</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground text-center py-4">No recent activity</p>
+          )}
           <Button variant="outline" className="w-full mt-4 bg-transparent" asChild>
             <Link href="/dashboard/admin/activity">View All Activity</Link>
           </Button>

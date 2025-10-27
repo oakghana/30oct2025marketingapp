@@ -2,13 +2,13 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { SelectWithAdd } from "@/components/ui/select-with-add"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 
 export function PestControlForm() {
@@ -17,6 +17,36 @@ export function PestControlForm() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [serviceType, setServiceType] = useState("")
   const [priority, setPriority] = useState("")
+  const [location, setLocation] = useState("")
+
+  const [serviceTypes, setServiceTypes] = useState<Array<{ id: number; service_name: string }>>([])
+  const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [loadingLookups, setLoadingLookups] = useState(true)
+
+  useEffect(() => {
+    const fetchLookupData = async () => {
+      try {
+        const [serviceRes, locRes] = await Promise.all([
+          fetch("/api/lookup/service-types"),
+          fetch("/api/lookup/locations"),
+        ])
+
+        if (serviceRes.ok) setServiceTypes(await serviceRes.json())
+        if (locRes.ok) setLocations(await locRes.json())
+      } catch (error) {
+        console.error("[v0] Error fetching lookup data:", error)
+        toast({
+          title: "Warning",
+          description: "Some dropdown options may not be available",
+          variant: "destructive",
+        })
+      } finally {
+        setLoadingLookups(false)
+      }
+    }
+
+    fetchLookupData()
+  }, [toast])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -39,33 +69,34 @@ export function PestControlForm() {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="location">Location/Site</Label>
-          <Input id="location" placeholder="e.g., Head Office, Warehouse A" required />
+          <Select value={location} onValueChange={setLocation} disabled={loadingLookups}>
+            <SelectTrigger id="location">
+              <SelectValue placeholder={loadingLookups ? "Loading locations..." : "Select location"} />
+            </SelectTrigger>
+            <SelectContent>
+              {locations.map((loc) => (
+                <SelectItem key={loc.id} value={loc.id.toString()}>
+                  {loc.name} {loc.region && `(${loc.region})`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="service-type">Service Type</Label>
-          <SelectWithAdd
-            value={serviceType}
-            onValueChange={setServiceType}
-            placeholder="Select service type"
-            options={[
-              { value: "general", label: "General Pest Control" },
-              { value: "termite", label: "Termite Treatment" },
-              { value: "rodent", label: "Rodent Control" },
-              { value: "fumigation", label: "Fumigation" },
-              { value: "inspection", label: "Inspection Only" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Service Type Added",
-                description: `"${newValue}" has been added to the service types.`,
-              })
-            }}
-            addNewLabel="Add New Service Type"
-            addNewPlaceholder="Enter service type name"
-            addNewDescription="Add a custom service type that's not in the list"
-            required
-          />
+          <Select value={serviceType} onValueChange={setServiceType} disabled={loadingLookups}>
+            <SelectTrigger id="service-type">
+              <SelectValue placeholder={loadingLookups ? "Loading..." : "Select service type"} />
+            </SelectTrigger>
+            <SelectContent>
+              {serviceTypes.map((service) => (
+                <SelectItem key={service.id} value={service.id.toString()}>
+                  {service.service_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
@@ -75,27 +106,17 @@ export function PestControlForm() {
 
         <div className="space-y-2">
           <Label htmlFor="priority">Priority</Label>
-          <SelectWithAdd
-            value={priority}
-            onValueChange={setPriority}
-            placeholder="Select priority"
-            options={[
-              { value: "low", label: "Low" },
-              { value: "medium", label: "Medium" },
-              { value: "high", label: "High" },
-              { value: "urgent", label: "Urgent" },
-            ]}
-            onAddNew={(newValue) => {
-              toast({
-                title: "Priority Level Added",
-                description: `"${newValue}" has been added to the priority levels.`,
-              })
-            }}
-            addNewLabel="Add New Priority Level"
-            addNewPlaceholder="Enter priority level"
-            addNewDescription="Add a custom priority level that's not in the list"
-            required
-          />
+          <Select value={priority} onValueChange={setPriority}>
+            <SelectTrigger id="priority">
+              <SelectValue placeholder="Select priority" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="low">Low</SelectItem>
+              <SelectItem value="medium">Medium</SelectItem>
+              <SelectItem value="high">High</SelectItem>
+              <SelectItem value="urgent">Urgent</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="space-y-2">
