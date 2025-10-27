@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Switch } from "@/components/ui/switch"
+import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
@@ -15,8 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Plus, Edit, Trash2, Loader2, Database } from "lucide-react"
+import { Plus, Edit, Trash2, Loader2, CheckCircle2, XCircle } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 import { Textarea } from "@/components/ui/textarea"
 
@@ -28,13 +29,13 @@ export default function LookupDataPage() {
   const [chemicals, setChemicals] = useState<any[]>([])
   const [ranks, setRanks] = useState<any[]>([])
   const [pestServices, setPestServices] = useState<any[]>([])
+  const [facilityTypes, setFacilityTypes] = useState<any[]>([])
   const [departments, setDepartments] = useState<any[]>([])
   const [locations, setLocations] = useState<any[]>([])
   const [clients, setClients] = useState<any[]>([])
   const [selectedCategory, setSelectedCategory] = useState<string>("chemicals")
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<any | null>(null)
-  const [showRLSAlert, setShowRLSAlert] = useState(false)
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -49,6 +50,7 @@ export default function LookupDataPage() {
     gps_code: "",
     email: "",
     phone: "",
+    is_active: true,
   })
 
   useEffect(() => {
@@ -59,35 +61,32 @@ export default function LookupDataPage() {
     try {
       setLoading(true)
 
-      const [chemicalsRes, ranksRes, servicesRes, departmentsRes, locationsRes, clientsRes] = await Promise.all([
-        fetch("/api/admin/lookup/chemicals"),
-        fetch("/api/admin/lookup/ranks"),
-        fetch("/api/admin/lookup/pest-services"),
-        fetch("/api/lookup/departments"),
-        fetch("/api/lookup/locations"),
-        fetch("/api/admin/lookup/clients"),
-      ])
+      const [chemicalsRes, ranksRes, servicesRes, facilitiesRes, departmentsRes, locationsRes, clientsRes] =
+        await Promise.all([
+          fetch("/api/admin/lookup/chemicals"),
+          fetch("/api/admin/lookup/ranks"),
+          fetch("/api/admin/lookup/pest-services"),
+          fetch("/api/admin/lookup/facility-types"),
+          fetch("/api/lookup/departments"),
+          fetch("/api/lookup/locations"),
+          fetch("/api/admin/lookup/clients"),
+        ])
 
-      if (
-        [chemicalsRes, ranksRes, servicesRes, departmentsRes, locationsRes, clientsRes].some(
-          (res) => res.status === 403,
-        )
-      ) {
-        setShowRLSAlert(true)
-      }
-
-      const [chemicalsData, ranksData, servicesData, departmentsData, locationsData, clientsData] = await Promise.all([
-        chemicalsRes.json(),
-        ranksRes.json(),
-        servicesRes.json(),
-        departmentsRes.json(),
-        locationsRes.json(),
-        clientsRes.json(),
-      ])
+      const [chemicalsData, ranksData, servicesData, facilitiesData, departmentsData, locationsData, clientsData] =
+        await Promise.all([
+          chemicalsRes.json(),
+          ranksRes.json(),
+          servicesRes.json(),
+          facilitiesRes.json(),
+          departmentsRes.json(),
+          locationsRes.json(),
+          clientsRes.json(),
+        ])
 
       setChemicals(chemicalsData.chemicals || [])
       setRanks(ranksData.ranks || [])
       setPestServices(servicesData.services || [])
+      setFacilityTypes(facilitiesData.facilities || [])
       setDepartments(departmentsData.departments || [])
       setLocations(locationsData.locations || [])
       setClients(clientsData.clients || [])
@@ -119,6 +118,7 @@ export default function LookupDataPage() {
       gps_code: "",
       email: "",
       phone: "",
+      is_active: true,
     })
     setDialogOpen(true)
   }
@@ -126,7 +126,7 @@ export default function LookupDataPage() {
   const handleEdit = (item: any) => {
     setEditingItem(item)
     setFormData({
-      name: item.name || item.service_name || "",
+      name: item.name || item.service_name || item.facility_name || "",
       description: item.description || "",
       level: item.level || 1,
       unit: item.unit || "",
@@ -139,8 +139,50 @@ export default function LookupDataPage() {
       gps_code: item.gps_code || "",
       email: item.email || "",
       phone: item.phone || "",
+      is_active: item.is_active !== false,
     })
     setDialogOpen(true)
+  }
+
+  const handleToggleActive = async (item: any) => {
+    try {
+      let endpoint = ""
+      let body: any = {}
+
+      if (selectedCategory === "pest-services") {
+        endpoint = "/api/admin/lookup/pest-services"
+        body = { id: item.id, is_active: !item.is_active }
+      } else if (selectedCategory === "facility-types") {
+        endpoint = "/api/admin/lookup/facility-types"
+        body = { id: item.id, is_active: !item.is_active }
+      } else if (selectedCategory === "chemicals") {
+        endpoint = "/api/admin/lookup/chemicals"
+        body = { id: item.id, status: item.status === "Active" ? "Inactive" : "Active" }
+      }
+
+      const response = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to update status")
+      }
+
+      toast({
+        title: "Success",
+        description: "Status updated successfully",
+      })
+      loadData()
+    } catch (error) {
+      console.error("[v0] Error toggling status:", error)
+      toast({
+        title: "Error",
+        description: "Failed to update status",
+        variant: "destructive",
+      })
+    }
   }
 
   const handleSave = async () => {
@@ -184,7 +226,15 @@ export default function LookupDataPage() {
           id: editingItem?.id,
           service_name: formData.name,
           description: formData.description,
-          is_active: true,
+          is_active: formData.is_active,
+        }
+      } else if (selectedCategory === "facility-types") {
+        endpoint = "/api/admin/lookup/facility-types"
+        body = {
+          id: editingItem?.id,
+          facility_name: formData.name,
+          description: formData.description,
+          is_active: formData.is_active,
         }
       } else if (selectedCategory === "departments") {
         endpoint = "/api/lookup/departments"
@@ -257,6 +307,8 @@ export default function LookupDataPage() {
         endpoint = `/api/admin/lookup/ranks?id=${itemId}`
       } else if (selectedCategory === "pest-services") {
         endpoint = `/api/admin/lookup/pest-services?id=${itemId}`
+      } else if (selectedCategory === "facility-types") {
+        endpoint = `/api/admin/lookup/facility-types?id=${itemId}`
       } else if (selectedCategory === "departments") {
         endpoint = `/api/lookup/departments?id=${itemId}`
       } else if (selectedCategory === "locations") {
@@ -295,6 +347,8 @@ export default function LookupDataPage() {
         return ranks
       case "pest-services":
         return pestServices
+      case "facility-types":
+        return facilityTypes
       case "departments":
         return departments
       case "locations":
@@ -316,7 +370,13 @@ export default function LookupDataPage() {
 
   const currentItems = getCurrentItems()
   const totalItems =
-    chemicals.length + ranks.length + pestServices.length + departments.length + locations.length + clients.length
+    chemicals.length +
+    ranks.length +
+    pestServices.length +
+    facilityTypes.length +
+    departments.length +
+    locations.length +
+    clients.length
 
   return (
     <div className="space-y-6">
@@ -325,38 +385,13 @@ export default function LookupDataPage() {
         <p className="text-muted-foreground">Manage system lookup data and reference values</p>
       </div>
 
-      {showRLSAlert && (
-        <Alert variant="destructive">
-          <Database className="h-4 w-4" />
-          <AlertTitle>Database Permissions Setup Required</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>
-              The database Row Level Security (RLS) policies need to be configured to allow users to access their
-              profiles after login.
-            </p>
-            <p className="font-semibold">To fix the login loop issue:</p>
-            <ol className="list-decimal list-inside space-y-1 ml-2">
-              <li>Navigate to the Scripts section below</li>
-              <li>
-                Find and run the script:{" "}
-                <code className="bg-destructive/20 px-1 py-0.5 rounded">24-fix-user-profiles-rls.sql</code>
-              </li>
-              <li>This will create the necessary permissions for users to access their profiles</li>
-            </ol>
-            <Button variant="outline" size="sm" className="mt-2 bg-transparent" onClick={() => setShowRLSAlert(false)}>
-              Dismiss
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium">Total Categories</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">6</div>
+            <div className="text-2xl font-bold">7</div>
             <p className="text-xs text-muted-foreground">System-wide categories</p>
           </CardContent>
         </Card>
@@ -374,7 +409,11 @@ export default function LookupDataPage() {
             <CardTitle className="text-sm font-medium">Active Items</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalItems}</div>
+            <div className="text-2xl font-bold">
+              {pestServices.filter((s) => s.is_active).length +
+                facilityTypes.filter((f) => f.is_active).length +
+                chemicals.filter((c) => c.status === "Active").length}
+            </div>
             <p className="text-xs text-muted-foreground">Currently in use</p>
           </CardContent>
         </Card>
@@ -395,10 +434,11 @@ export default function LookupDataPage() {
         </CardHeader>
         <CardContent>
           <Tabs value={selectedCategory} onValueChange={setSelectedCategory}>
-            <TabsList className="grid w-full grid-cols-6">
+            <TabsList className="grid w-full grid-cols-7">
               <TabsTrigger value="chemicals">Chemicals</TabsTrigger>
-              <TabsTrigger value="ranks">Ranks</TabsTrigger>
               <TabsTrigger value="pest-services">Services</TabsTrigger>
+              <TabsTrigger value="facility-types">Facilities</TabsTrigger>
+              <TabsTrigger value="ranks">Ranks</TabsTrigger>
               <TabsTrigger value="departments">Departments</TabsTrigger>
               <TabsTrigger value="locations">Locations</TabsTrigger>
               <TabsTrigger value="clients">Clients</TabsTrigger>
@@ -411,34 +451,75 @@ export default function LookupDataPage() {
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>
-                        {selectedCategory === "chemicals" && "Unit"}
+                        {selectedCategory === "chemicals" && "Category"}
                         {selectedCategory === "ranks" && "Level"}
                         {selectedCategory === "locations" && "Region"}
                         {selectedCategory === "clients" && "Email"}
-                        {(selectedCategory === "pest-services" || selectedCategory === "departments") && "Description"}
+                        {(selectedCategory === "pest-services" ||
+                          selectedCategory === "facility-types" ||
+                          selectedCategory === "departments") &&
+                          "Description"}
                       </TableHead>
+                      {(selectedCategory === "chemicals" ||
+                        selectedCategory === "pest-services" ||
+                        selectedCategory === "facility-types") && <TableHead>Status</TableHead>}
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {currentItems.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={3} className="text-center text-muted-foreground">
+                        <TableCell colSpan={4} className="text-center text-muted-foreground">
                           No items found. Click "Add Item" to create one.
                         </TableCell>
                       </TableRow>
                     ) : (
                       currentItems.map((item) => (
                         <TableRow key={item.id}>
-                          <TableCell className="font-medium">{item.name || item.service_name}</TableCell>
+                          <TableCell className="font-medium">
+                            {item.name || item.service_name || item.facility_name}
+                          </TableCell>
                           <TableCell className="text-muted-foreground">
-                            {selectedCategory === "chemicals" && (item.unit || "-")}
+                            {selectedCategory === "chemicals" && (item.category || "-")}
                             {selectedCategory === "ranks" && (item.level || "-")}
                             {selectedCategory === "locations" && (item.region || "-")}
                             {selectedCategory === "clients" && (item.email || "-")}
-                            {(selectedCategory === "pest-services" || selectedCategory === "departments") &&
+                            {(selectedCategory === "pest-services" ||
+                              selectedCategory === "facility-types" ||
+                              selectedCategory === "departments") &&
                               (item.description || "-")}
                           </TableCell>
+                          {(selectedCategory === "chemicals" ||
+                            selectedCategory === "pest-services" ||
+                            selectedCategory === "facility-types") && (
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                {selectedCategory === "chemicals" ? (
+                                  <Badge variant={item.status === "Active" ? "default" : "secondary"}>
+                                    {item.status === "Active" ? (
+                                      <CheckCircle2 className="mr-1 h-3 w-3" />
+                                    ) : (
+                                      <XCircle className="mr-1 h-3 w-3" />
+                                    )}
+                                    {item.status}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant={item.is_active ? "default" : "secondary"}>
+                                    {item.is_active ? (
+                                      <CheckCircle2 className="mr-1 h-3 w-3" />
+                                    ) : (
+                                      <XCircle className="mr-1 h-3 w-3" />
+                                    )}
+                                    {item.is_active ? "Active" : "Inactive"}
+                                  </Badge>
+                                )}
+                                <Switch
+                                  checked={selectedCategory === "chemicals" ? item.status === "Active" : item.is_active}
+                                  onCheckedChange={() => handleToggleActive(item)}
+                                />
+                              </div>
+                            </TableCell>
+                          )}
                           <TableCell className="text-right">
                             <div className="flex justify-end gap-2">
                               <Button variant="ghost" size="icon" onClick={() => handleEdit(item)}>
@@ -480,6 +561,7 @@ export default function LookupDataPage() {
             </div>
 
             {(selectedCategory === "pest-services" ||
+              selectedCategory === "facility-types" ||
               selectedCategory === "departments" ||
               selectedCategory === "chemicals") && (
               <div className="space-y-2">
@@ -491,6 +573,17 @@ export default function LookupDataPage() {
                   placeholder="Enter description"
                   rows={3}
                 />
+              </div>
+            )}
+
+            {(selectedCategory === "pest-services" || selectedCategory === "facility-types") && (
+              <div className="flex items-center space-x-2">
+                <Switch
+                  id="is_active"
+                  checked={formData.is_active}
+                  onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })}
+                />
+                <Label htmlFor="is_active">Active</Label>
               </div>
             )}
 

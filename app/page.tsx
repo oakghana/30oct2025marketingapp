@@ -55,7 +55,15 @@ export default function LandingPage() {
     const params = new URLSearchParams(window.location.search)
     const error = params.get("error")
 
-    if (error === "profile_access_denied") {
+    if (error === "session_expired") {
+      toast({
+        title: "Session Expired",
+        description: "Your session has expired. Please log in again to continue.",
+        variant: "destructive",
+      })
+      // Clear the error from URL
+      window.history.replaceState({}, "", "/")
+    } else if (error === "profile_access_denied") {
       toast({
         title: "Database Permission Error",
         description:

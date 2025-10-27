@@ -73,6 +73,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const errorText = await response.text()
           console.error("[v0] Profile fetch failed:", response.status, errorText)
 
+          if (response.status === 401) {
+            console.log("[v0] Session expired or invalid, signing out")
+            // Clear the session
+            await supabase.auth.signOut()
+            setUser(null)
+
+            if (!fetchAttempted.current) {
+              toast({
+                title: "Session Expired",
+                description: "Your session has expired. Please log in again.",
+                variant: "destructive",
+              })
+            }
+
+            // Redirect to login
+            router.push("/?error=session_expired")
+            return null
+          }
+
           if (!fetchAttempted.current) {
             toast({
               title: "Profile Loading Error",
@@ -116,7 +135,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fetchAttempted.current = true
 
     // Check current session
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error) {
+        console.error("[v0] Session error:", error.message)
+        setLoading(false)
+        return
+      }
+
       if (session?.user) {
         fetchUserProfile(session.user.id).then((profile) => {
           setUser(profile)

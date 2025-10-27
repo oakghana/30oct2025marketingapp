@@ -29,6 +29,8 @@ import {
   Bug,
   Calendar,
   CarIcon as CardIcon,
+  Users,
+  Database,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -62,7 +64,6 @@ const navItems: NavItem[] = [
     href: "/dashboard/pest-requests",
     icon: Bug,
     roles: [
-      "admin",
       "director",
       "hod",
       "marketing-head",
@@ -77,42 +78,54 @@ const navItems: NavItem[] = [
     label: "Meeting Requests",
     href: "/dashboard/meeting-requests",
     icon: Calendar,
-    roles: ["admin", "director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
+    roles: ["director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
   },
   {
     label: "Business Cards",
     href: "/dashboard/card-requests",
     icon: CardIcon,
-    roles: ["admin", "director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
+    roles: ["director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
   },
   {
     label: "Approvals",
     href: "/dashboard/approvals",
     icon: CheckSquare,
-    roles: ["admin", "director", "hod", "marketing-head"],
+    roles: ["director", "hod", "marketing-head"],
   },
   {
     label: "Invoices",
     href: "/dashboard/invoices",
     icon: CreditCard,
-    roles: ["admin", "accounts", "regional-accounts", "director"],
+    roles: ["accounts", "regional-accounts", "director"],
   },
   {
     label: "Payments",
     href: "/dashboard/payments",
     icon: DollarSign,
-    roles: ["admin", "accounts", "regional-accounts", "director"],
+    roles: ["accounts", "regional-accounts", "director"],
   },
   {
     label: "Communications",
     href: "/dashboard/communications",
     icon: Mail,
-    roles: ["admin", "marketing-head", "marketing-staff", "accounts"],
+    roles: ["marketing-head", "marketing-staff", "accounts"],
   },
   {
-    label: "Admin",
-    href: "/dashboard/admin",
+    label: "User Management",
+    href: "/dashboard/admin/users",
+    icon: Users,
+    roles: ["admin"],
+  },
+  {
+    label: "System Settings",
+    href: "/dashboard/admin/settings",
     icon: Settings,
+    roles: ["admin"],
+  },
+  {
+    label: "Import Data",
+    href: "/dashboard/admin/import-export",
+    icon: Database,
     roles: ["admin"],
   },
 ]
