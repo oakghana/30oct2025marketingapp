@@ -2,11 +2,11 @@
 
 import { useAuth } from "@/lib/auth-context"
 import { AdminDashboard } from "@/components/dashboards/admin-dashboard"
-import { DirectorDashboard } from "@/components/dashboard/director-dashboard"
-import { HODDashboard } from "@/components/dashboard/hod-dashboard"
-import { MarketingDashboard } from "@/components/dashboard/marketing-dashboard"
+import { DirectorDashboard } from "@/components/dashboards/director-dashboard"
+import { HODDashboard } from "@/components/dashboards/hod-dashboard"
+import { MarketingDashboard } from "@/components/dashboards/marketing-dashboard"
 import { AccountsDashboard } from "@/components/dashboards/accounts-dashboard"
-import { StaffDashboard } from "@/components/dashboard/staff-dashboard"
+import { StaffDashboard } from "@/components/dashboards/staff-dashboard"
 import { ClientDashboard } from "@/components/dashboards/client-dashboard"
 
 export default function DashboardPage() {
@@ -36,6 +36,7 @@ export default function DashboardPage() {
       case "hod":
         return <HODDashboard />
       case "marketing-head":
+      case "marketing-head-office":
       case "marketing-staff":
       case "regional-marketing":
         return <MarketingDashboard />

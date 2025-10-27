@@ -60,6 +60,7 @@ export default function LookupDataPage() {
   const loadData = async () => {
     try {
       setLoading(true)
+      console.log("[v0] Loading lookup data...")
 
       const [chemicalsRes, ranksRes, servicesRes, facilitiesRes, departmentsRes, locationsRes, clientsRes] =
         await Promise.all([
@@ -82,6 +83,16 @@ export default function LookupDataPage() {
           locationsRes.json(),
           clientsRes.json(),
         ])
+
+      console.log("[v0] Loaded lookup data:", {
+        chemicals: chemicalsData.chemicals?.length || 0,
+        ranks: ranksData.ranks?.length || 0,
+        services: servicesData.services?.length || 0,
+        facilities: facilitiesData.facilities?.length || 0,
+        departments: departmentsData.departments?.length || 0,
+        locations: locationsData.locations?.length || 0,
+        clients: clientsData.clients?.length || 0,
+      })
 
       setChemicals(chemicalsData.chemicals || [])
       setRanks(ranksData.ranks || [])

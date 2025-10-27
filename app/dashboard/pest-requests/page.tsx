@@ -54,7 +54,8 @@ export default function PestRequestsPage() {
 
   const filteredRequests = requests.filter((request) => {
     const matchesSearch =
-      request.client?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      request.requested_by_user?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      request.requested_by_user?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       request.location?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       request.service_type?.toLowerCase().includes(searchTerm.toLowerCase())
 
@@ -201,7 +202,7 @@ export default function PestRequestsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-12">S/N</TableHead>
-                  <TableHead>CLIENT NAME</TableHead>
+                  <TableHead>REQUESTER</TableHead>
                   <TableHead>SERVICE TYPE</TableHead>
                   <TableHead>STATUS</TableHead>
                   <TableHead>LOCATION</TableHead>
@@ -220,7 +221,9 @@ export default function PestRequestsPage() {
                   paginatedRequests.map((request, index) => (
                     <TableRow key={request.id}>
                       <TableCell className="font-medium">{startIndex + index + 1}</TableCell>
-                      <TableCell className="font-medium">{request.client?.name || "N/A"}</TableCell>
+                      <TableCell className="font-medium">
+                        {request.requested_by_user?.full_name || request.requested_by_user?.email || "N/A"}
+                      </TableCell>
                       <TableCell>{request.service_type || "N/A"}</TableCell>
                       <TableCell>
                         <Badge className={getStatusColor(request.status)}>{request.status || "Pending"}</Badge>

@@ -5,13 +5,15 @@ export async function POST(request: Request) {
   try {
     const { email, password } = await request.json()
 
-    console.log("[v0] Login attempt for:", email)
+    const normalizedEmail = email.toLowerCase().trim()
+
+    console.log("[v0] Login attempt for:", normalizedEmail)
 
     const supabase = await createClient()
 
     // Authenticate with Supabase Auth
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-      email,
+      email: normalizedEmail,
       password,
     })
 

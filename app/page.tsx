@@ -110,7 +110,7 @@ export default function LandingPage() {
       const response = await fetch("/api/auth/otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail }),
+        body: JSON.stringify({ email: loginEmail.toLowerCase().trim() }),
       })
 
       const data = await response.json()
@@ -144,7 +144,7 @@ export default function LandingPage() {
       const response = await fetch("/api/auth/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, token: otpCode }),
+        body: JSON.stringify({ email: loginEmail.toLowerCase().trim(), token: otpCode }),
       })
 
       const data = await response.json()
@@ -186,7 +186,7 @@ export default function LandingPage() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail.toLowerCase().trim(), password: loginPassword }),
       })
 
       const data = await response.json()
@@ -249,7 +249,7 @@ export default function LandingPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: regEmail,
+          email: regEmail.toLowerCase().trim(),
           password: regPassword,
           full_name: regFullName,
           phone: regPhone,

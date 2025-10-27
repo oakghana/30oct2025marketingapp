@@ -1,6 +1,17 @@
 "use client"
 
-import type { UserRole } from "./mock-auth"
+export type UserRole =
+  | "admin"
+  | "director"
+  | "hod"
+  | "marketing-head"
+  | "marketing-staff"
+  | "regional-marketing"
+  | "marketing-head-office"
+  | "accounts"
+  | "regional-accounts"
+  | "staff"
+  | "non-staff"
 
 export interface RolePermissions {
   canViewAllLocations: boolean
@@ -13,8 +24,8 @@ export interface RolePermissions {
   scope: "global" | "regional" | "location" | "own"
 }
 
-export function getRolePermissions(role: UserRole): RolePermissions {
-  const permissions: Record<UserRole, RolePermissions> = {
+export function getRolePermissions(role: UserRole | string): RolePermissions {
+  const permissions: Record<string, RolePermissions> = {
     admin: {
       canViewAllLocations: true,
       canViewAllRegions: true,
@@ -45,7 +56,37 @@ export function getRolePermissions(role: UserRole): RolePermissions {
       canAccessFinancials: false,
       scope: "location",
     },
-    marketing: {
+    "marketing-head": {
+      canViewAllLocations: true,
+      canViewAllRegions: true,
+      canViewOwnLocationOnly: false,
+      canViewOwnRequestsOnly: false,
+      canApprove: true,
+      canManageUsers: false,
+      canAccessFinancials: false,
+      scope: "global",
+    },
+    "marketing-staff": {
+      canViewAllLocations: false,
+      canViewAllRegions: true,
+      canViewOwnLocationOnly: false,
+      canViewOwnRequestsOnly: false,
+      canApprove: false,
+      canManageUsers: false,
+      canAccessFinancials: false,
+      scope: "regional",
+    },
+    "regional-marketing": {
+      canViewAllLocations: false,
+      canViewAllRegions: true,
+      canViewOwnLocationOnly: false,
+      canViewOwnRequestsOnly: false,
+      canApprove: false,
+      canManageUsers: false,
+      canAccessFinancials: false,
+      scope: "regional",
+    },
+    "marketing-head-office": {
       canViewAllLocations: false,
       canViewAllRegions: true,
       canViewOwnLocationOnly: false,
@@ -65,6 +106,16 @@ export function getRolePermissions(role: UserRole): RolePermissions {
       canAccessFinancials: true,
       scope: "global",
     },
+    "regional-accounts": {
+      canViewAllLocations: false,
+      canViewAllRegions: true,
+      canViewOwnLocationOnly: false,
+      canViewOwnRequestsOnly: false,
+      canApprove: false,
+      canManageUsers: false,
+      canAccessFinancials: true,
+      scope: "regional",
+    },
     staff: {
       canViewAllLocations: false,
       canViewAllRegions: false,
@@ -75,7 +126,7 @@ export function getRolePermissions(role: UserRole): RolePermissions {
       canAccessFinancials: false,
       scope: "location",
     },
-    client: {
+    "non-staff": {
       canViewAllLocations: false,
       canViewAllRegions: false,
       canViewOwnLocationOnly: false,
@@ -87,17 +138,32 @@ export function getRolePermissions(role: UserRole): RolePermissions {
     },
   }
 
-  return permissions[role]
+  return (
+    permissions[role] || {
+      canViewAllLocations: false,
+      canViewAllRegions: false,
+      canViewOwnLocationOnly: false,
+      canViewOwnRequestsOnly: true,
+      canApprove: false,
+      canManageUsers: false,
+      canAccessFinancials: false,
+      scope: "own",
+    }
+  )
 }
 
 export function filterDataByRole<T extends { location?: string; createdBy?: string; region?: string }>(
   data: T[],
-  userRole: UserRole,
+  userRole: UserRole | string,
   userLocation?: string,
   userId?: string,
   userRegion?: string,
 ): T[] {
   const permissions = getRolePermissions(userRole)
+
+  if (!permissions) {
+    return []
+  }
 
   if (permissions.scope === "global") {
     return data

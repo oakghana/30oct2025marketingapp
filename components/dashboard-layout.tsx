@@ -7,6 +7,7 @@ import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +32,9 @@ import {
   CarIcon as CardIcon,
   Users,
   Database,
+  Plane,
+  Hotel,
+  FileText,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -39,6 +43,7 @@ interface NavItem {
   href: string
   icon: React.ElementType
   roles: string[]
+  countKey?: string
 }
 
 const navItems: NavItem[] = [
@@ -51,6 +56,7 @@ const navItems: NavItem[] = [
       "director",
       "hod",
       "marketing-head",
+      "marketing-head-office",
       "marketing-staff",
       "regional-marketing",
       "regional-accounts",
@@ -67,30 +73,74 @@ const navItems: NavItem[] = [
       "director",
       "hod",
       "marketing-head",
+      "marketing-head-office",
       "marketing-staff",
       "regional-marketing",
       "accounts",
       "staff",
       "non-staff",
     ],
+    countKey: "pestRequests",
   },
   {
     label: "Meeting Requests",
     href: "/dashboard/meeting-requests",
     icon: Calendar,
-    roles: ["director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
+    roles: [
+      "director",
+      "hod",
+      "marketing-head",
+      "marketing-head-office",
+      "marketing-staff",
+      "regional-marketing",
+      "accounts",
+      "staff",
+    ],
+    countKey: "meetingRequests",
   },
   {
     label: "Business Cards",
     href: "/dashboard/card-requests",
     icon: CardIcon,
-    roles: ["director", "hod", "marketing-head", "marketing-staff", "regional-marketing", "accounts", "staff"],
+    roles: [
+      "director",
+      "hod",
+      "marketing-head",
+      "marketing-head-office",
+      "marketing-staff",
+      "regional-marketing",
+      "accounts",
+      "staff",
+    ],
+    countKey: "cardRequests",
+  },
+  {
+    label: "Flight Requests",
+    href: "/dashboard/marketing/flights",
+    icon: Plane,
+    roles: ["marketing-head", "marketing-head-office", "marketing-staff"],
+    countKey: "flightRequests",
+  },
+  {
+    label: "Hotel Requests",
+    href: "/dashboard/marketing/hotels",
+    icon: Hotel,
+    roles: ["marketing-head", "marketing-head-office", "marketing-staff"],
+    countKey: "hotelRequests",
+  },
+  {
+    label: "Estimates",
+    href: "/dashboard/estimates",
+    icon: FileText,
+    roles: ["marketing-head", "marketing-head-office", "accounts", "director"],
+    countKey: "estimates",
   },
   {
     label: "Approvals",
     href: "/dashboard/approvals",
     icon: CheckSquare,
-    roles: ["director", "hod", "marketing-head"],
+    roles: ["director", "hod", "marketing-head", "marketing-head-office"],
+    countKey: "approvals",
   },
   {
     label: "Invoices",
@@ -105,10 +155,16 @@ const navItems: NavItem[] = [
     roles: ["accounts", "regional-accounts", "director"],
   },
   {
+    label: "Payment Summary",
+    href: "/dashboard/payments/summary",
+    icon: DollarSign,
+    roles: ["marketing-head-office", "accounts", "director"],
+  },
+  {
     label: "Communications",
     href: "/dashboard/communications",
     icon: Mail,
-    roles: ["marketing-head", "marketing-staff", "accounts"],
+    roles: ["marketing-head", "marketing-head-office", "marketing-staff", "accounts"],
   },
   {
     label: "User Management",
@@ -133,6 +189,7 @@ const navItems: NavItem[] = [
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, signOut } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [counts, setCounts] = useState<Record<string, number>>({})
   const router = useRouter()
   const pathname = usePathname()
 
@@ -141,6 +198,27 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       router.push("/")
     }
   }, [user, loading, router])
+
+  useEffect(() => {
+    if (user) {
+      fetchCounts()
+      // Refresh counts every 30 seconds
+      const interval = setInterval(fetchCounts, 30000)
+      return () => clearInterval(interval)
+    }
+  }, [user])
+
+  const fetchCounts = async () => {
+    try {
+      const res = await fetch(`/api/notifications/counts?role=${encodeURIComponent(user.role_name)}`)
+      if (res.ok) {
+        const data = await res.json()
+        setCounts(data.counts || {})
+      }
+    } catch (error) {
+      console.error("Error fetching counts:", error)
+    }
+  }
 
   if (loading) {
     return (
@@ -166,6 +244,11 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       .join("")
       .toUpperCase()
       .slice(0, 2)
+  }
+
+  const handleSignOut = async () => {
+    console.log("[v0] Logout button clicked")
+    await signOut()
   }
 
   return (
@@ -197,20 +280,27 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             {filteredNavItems.map((item) => {
               const Icon = item.icon
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
+              const count = item.countKey ? counts[item.countKey] : 0
+
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setSidebarOpen(false)}
                   className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors relative",
                     isActive
                       ? "bg-primary text-primary-foreground"
                       : "text-secondary-foreground/80 hover:bg-secondary-foreground/10 hover:text-secondary-foreground",
                   )}
                 >
                   <Icon className="h-5 w-5" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {count > 0 && (
+                    <Badge variant="destructive" className="h-5 min-w-5 px-1 text-xs">
+                      {count > 99 ? "99+" : count}
+                    </Badge>
+                  )}
                 </Link>
               )
             })}
@@ -268,7 +358,14 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={signOut}>
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard/profile">
+                  <Settings className="mr-2 h-4 w-4" />
+                  Profile
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={handleSignOut} className="text-destructive focus:text-destructive">
                 <LogOut className="mr-2 h-4 w-4" />
                 Logout
               </DropdownMenuItem>
