@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       .select(
         `
         *,
-        invoices!payment_reminders_invoice_id_fkey (
+        invoices (
           id,
           invoice_number,
           total_amount,
@@ -41,14 +41,14 @@ export async function GET(request: NextRequest) {
           status,
           location_id,
           client_id,
-          clients!invoices_client_id_fkey (
+          clients (
             id,
             name,
             email,
             phone
           )
         ),
-        user_profiles!payment_reminders_sent_by_fkey (
+        user_profiles (
           id,
           full_name
         )
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
         due_date,
         status,
         location_id,
-        clients!invoices_client_id_fkey (
+        clients (
           name,
           email,
           phone
