@@ -38,7 +38,7 @@ export async function GET() {
       .select(`
         *,
         client:clients(name, email, phone),
-        estimate:estimates(estimate_number, jcr_number),
+        estimate:pest_control_estimates!invoices_estimate_id_fkey(estimate_number, jcr_number),
         location:locations(name, region, type),
         prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email)
       `)

@@ -21,14 +21,13 @@ export async function GET(request: NextRequest) {
         client_id,
         estimate_id,
         clients!invoices_client_id_fkey (
-          client_name,
-          region
+          name,
+          address
         ),
         pest_control_estimates!invoices_estimate_id_fkey (
           estimate_number,
           jcr_number,
-          created_by_name,
-          region
+          client_name
         ),
         payments (
           id,
