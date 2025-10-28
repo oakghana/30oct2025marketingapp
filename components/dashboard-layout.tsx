@@ -37,6 +37,8 @@ import {
   FileText,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  HelpCircle,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -453,6 +455,71 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               )
             })}
           </nav>
+
+          {/* Self-Service Link - Not for non-staff role */}
+          {user.role_name !== "non-staff" && (
+            <div className={cn("border-t px-4 py-3", theme.border)}>
+              {!collapsed ? (
+                <a
+                  href="https://request.qccapps.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                    "opacity-80", theme.hover
+                  )}
+                >
+                  <ExternalLink className="h-5 w-5 flex-shrink-0" />
+                  <span className="flex-1">Self Service</span>
+                </a>
+              ) : (
+                <a
+                  href="https://request.qccapps.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    "flex items-center justify-center rounded-lg px-2 py-2.5 transition-colors",
+                    "opacity-80", theme.hover
+                  )}
+                  title="Self Service"
+                >
+                  <ExternalLink className="h-5 w-5" />
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* Help Console */}
+          <div className={cn("border-t px-4 py-3", theme.border)}>
+            {!collapsed ? (
+              <button
+                onClick={() => {
+                  // This will open help console - implement your help system here
+                  window.open("/help", "_blank")
+                }}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                  "opacity-80", theme.hover
+                )}
+              >
+                <HelpCircle className="h-5 w-5 flex-shrink-0" />
+                <span className="flex-1">Help & Support</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  window.open("/help", "_blank")
+                }}
+                className={cn(
+                  "flex w-full items-center justify-center rounded-lg px-2 py-2.5 transition-colors",
+                  "opacity-80", theme.hover
+                )}
+                title="Help & Support"
+              >
+                <HelpCircle className="h-5 w-5" />
+              </button>
+            )}
+          </div>
 
           {/* User Info */}
           {!collapsed && (

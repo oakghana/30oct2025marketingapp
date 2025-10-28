@@ -1,15 +1,23 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { FileText } from "lucide-react"
-import { getCurrentUser } from "@/lib/mock-auth"
 import { mockEstimates, mockInvoices, mockPayments } from "@/lib/mock-data"
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { Receipt } from "lucide-react"
 
-export function AccountsDashboard() {
-  const currentUser = getCurrentUser()
+interface UserProfile {
+  id: string
+  role_name: string
+  location_name?: string | null
+  [key: string]: any
+}
 
-  const userLocation = currentUser?.location || "Head Office"
-  const isHeadOffice = userLocation === "Head Office" || currentUser?.role === "admin"
+interface AccountsDashboardProps {
+  user: UserProfile
+}
+
+export function AccountsDashboard({ user }: AccountsDashboardProps) {
+  const userLocation = user?.location_name || "Head Office"
+  const isHeadOffice = userLocation === "Head Office" || user?.role_name === "admin" || user?.role_name === "accounts"
 
   const filteredInvoices = isHeadOffice
     ? mockInvoices

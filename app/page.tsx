@@ -144,21 +144,23 @@ export default function LandingPage() {
       const response = await fetch("/api/auth/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include", // Important: Include cookies
         body: JSON.stringify({ email: loginEmail.toLowerCase().trim(), token: otpCode }),
       })
 
       const data = await response.json()
 
       if (response.ok) {
-        localStorage.setItem("mockUserRole", data.user.role)
-        localStorage.setItem("mockUserId", data.user.id)
-        localStorage.setItem("mockUserActive", data.user.is_active)
+        toast({
+          title: "Login Successful",
+          description: "Redirecting to your dashboard...",
+        })
 
-        if (data.user.is_active) {
-          router.push("/dashboard")
-        } else {
-          router.push("/welcome")
-        }
+        // Wait longer for cookie propagation and verify session before redirect
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        
+        // Force a full page reload to ensure cookies are properly sent
+        window.location.replace("/dashboard")
       } else {
         toast({
           title: "Verification Failed",
@@ -186,6 +188,7 @@ export default function LandingPage() {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include", // Important: Include cookies
         body: JSON.stringify({ email: loginEmail.toLowerCase().trim(), password: loginPassword }),
       })
 
@@ -197,23 +200,11 @@ export default function LandingPage() {
           description: "Redirecting to your dashboard...",
         })
 
-        if (data.warnings) {
-          toast({
-            title: "Login Successful (with warnings)",
-            description: `Logged in, but ${data.warnings.field} had issues. Using fallback data.`,
-            variant: "default",
-          })
-        }
-
-        localStorage.setItem("mockUserRole", data.user.role)
-        localStorage.setItem("mockUserId", data.user.id)
-        localStorage.setItem("mockUserActive", data.user.is_active)
-
-        if (data.user.is_active) {
-          router.push("/dashboard")
-        } else {
-          router.push("/welcome")
-        }
+        // Wait longer for cookie propagation and verify session before redirect
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        
+        // Force a full page reload to ensure cookies are properly sent
+        window.location.replace("/dashboard")
       } else {
         setErrorDetails(data.errorDetails || null)
         toast({

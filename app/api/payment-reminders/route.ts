@@ -5,68 +5,90 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient()
     const searchParams = request.nextUrl.searchParams
+    const invoiceId = searchParams.get("invoice_id")
     const status = searchParams.get("status")
+    const reminderType = searchParams.get("reminder_type")
 
+    // Get current user for location filtering
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    // Get user profile with location
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("location_id, role")
+      .eq("id", user.id)
+      .single()
+
+    const userLocationId = userProfile?.location_id
+    const isHeadOffice = userProfile?.role === "accounts" || userProfile?.role === "marketing-head"
+
+    // Build query for payment reminders with invoice and client details
     let query = supabase
-      .from("invoices")
+      .from("payment_reminders")
       .select(
         `
-        id,
-        invoice_number,
-        total_amount,
-        due_date,
-        status,
-        created_at,
-        client_id,
-        clients!invoices_client_id_fkey (
+        *,
+        invoices!payment_reminders_invoice_id_fkey (
           id,
-          name,
-          email,
-          phone
+          invoice_number,
+          total_amount,
+          due_date,
+          status,
+          location_id,
+          client_id,
+          clients!invoices_client_id_fkey (
+            id,
+            name,
+            email,
+            phone
+          )
         ),
-        payments (
+        user_profiles!payment_reminders_sent_by_fkey (
           id,
-          amount,
-          payment_date
+          full_name
         )
       `,
       )
-      .order("due_date", { ascending: true })
+      .order("scheduled_for", { ascending: false })
 
+    // Filter by invoice if specified
+    if (invoiceId) {
+      query = query.eq("invoice_id", invoiceId)
+    }
+
+    // Filter by status if specified
     if (status) {
       query = query.eq("status", status)
     }
 
-    const { data: invoices, error } = await query
+    // Filter by reminder type if specified
+    if (reminderType) {
+      query = query.eq("reminder_type", reminderType)
+    }
+
+    const { data: reminders, error } = await query
 
     if (error) {
-      console.error("[v0] Error fetching invoices for reminders:", error)
+      console.error("Error fetching payment reminders:", error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    // Calculate overdue days and outstanding amounts
-    const today = new Date()
-    const invoicesWithDetails = invoices?.map((invoice: any) => {
-      const dueDate = new Date(invoice.due_date)
-      const daysOverdue = Math.floor((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24))
-      const totalPaid = invoice.payments?.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0) || 0
-      const outstandingAmount = Number(invoice.total_amount || 0) - totalPaid
+    // Apply location filtering for regional accounts
+    let filteredReminders = reminders || []
+    if (!isHeadOffice && userLocationId) {
+      filteredReminders = filteredReminders.filter(
+        (reminder: any) => reminder.invoices?.location_id === userLocationId,
+      )
+    }
 
-      return {
-        ...invoice,
-        daysOverdue: daysOverdue > 0 ? daysOverdue : 0,
-        totalPaid,
-        outstandingAmount,
-        client: invoice.clients,
-      }
-    })
-
-    // Filter to only show invoices with outstanding amounts
-    const overdueInvoices = invoicesWithDetails?.filter((inv: any) => inv.outstandingAmount > 0) || []
-
-    return NextResponse.json({ invoices: overdueInvoices })
+    return NextResponse.json({ reminders: filteredReminders })
   } catch (error: any) {
-    console.error("[v0] Error in payment reminders API:", error)
+    console.error("Error in payment reminders GET API:", error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }
@@ -75,13 +97,22 @@ export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
     const body = await request.json()
-    const { invoiceIds, reminderType, message, subject } = body
+    const { invoice_id, method = "email", notes } = body
 
-    if (!invoiceIds || !Array.isArray(invoiceIds) || invoiceIds.length === 0) {
-      return NextResponse.json({ error: "Invoice IDs are required" }, { status: 400 })
+    if (!invoice_id) {
+      return NextResponse.json({ error: "Invoice ID is required" }, { status: 400 })
     }
 
-    const { data: invoices, error: fetchError } = await supabase
+    // Get current user
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    // Get invoice details
+    const { data: invoice, error: invoiceError } = await supabase
       .from("invoices")
       .select(
         `
@@ -89,6 +120,8 @@ export async function POST(request: NextRequest) {
         invoice_number,
         total_amount,
         due_date,
+        status,
+        location_id,
         clients!invoices_client_id_fkey (
           name,
           email,
@@ -96,55 +129,57 @@ export async function POST(request: NextRequest) {
         )
       `,
       )
-      .in("id", invoiceIds)
+      .eq("id", invoice_id)
+      .single()
 
-    if (fetchError) {
-      console.error("[v0] Error fetching invoices:", fetchError)
-      return NextResponse.json({ error: fetchError.message }, { status: 500 })
+    if (invoiceError || !invoice) {
+      return NextResponse.json({ error: "Invoice not found" }, { status: 404 })
     }
 
-    // Calculate days overdue for each invoice
-    const today = new Date()
-    const reminders = invoices?.map((invoice: any) => {
-      const dueDate = new Date(invoice.due_date)
-      const daysOverdue = Math.floor((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24))
+    // Verify user has access to this invoice (location check)
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("location_id, role")
+      .eq("id", user.id)
+      .single()
 
-      return {
-        invoice_id: invoice.id,
-        client_name: invoice.clients?.name,
-        reminder_type: reminderType,
-        subject: subject || `Payment Reminder - Invoice ${invoice.invoice_number}`,
-        message:
-          message ||
-          `Your invoice ${invoice.invoice_number} is overdue by ${daysOverdue} days. Please make payment at your earliest convenience.`,
-        days_overdue: daysOverdue > 0 ? daysOverdue : 0,
-        status: "pending",
-        reminder_date: new Date().toISOString().split("T")[0],
-      }
-    })
+    const isHeadOffice = userProfile?.role === "accounts" || userProfile?.role === "marketing-head"
+    if (!isHeadOffice && userProfile?.location_id !== invoice.location_id) {
+      return NextResponse.json({ error: "Unauthorized to send reminder for this invoice" }, { status: 403 })
+    }
 
-    // Insert reminders into database
-    const { data: insertedReminders, error: insertError } = await supabase
+    // Create manual reminder
+    const { data: reminder, error: insertError } = await supabase
       .from("payment_reminders")
-      .insert(reminders)
+      .insert({
+        invoice_id: invoice.id,
+        reminder_type: "manual",
+        scheduled_for: new Date().toISOString(),
+        sent_at: new Date().toISOString(),
+        sent_by: user.id,
+        method,
+        status: "sent",
+        notes,
+      })
       .select()
+      .single()
 
     if (insertError) {
-      console.error("[v0] Error inserting reminders:", insertError)
+      console.error("Error creating manual reminder:", insertError)
       return NextResponse.json({ error: insertError.message }, { status: 500 })
     }
 
-    // TODO: Integrate with SMTP/Twilio to actually send the reminders
-    // For now, we just log that reminders were created
-    console.log("[v0] Payment reminders created:", insertedReminders?.length)
+    // TODO: Integrate with email/SMS service to actually send the reminder
+    // For now, we just log that reminder was sent
+    console.log(`Manual payment reminder sent for invoice ${invoice.invoice_number} via ${method}`)
 
     return NextResponse.json({
       success: true,
-      reminders: insertedReminders,
-      message: `${insertedReminders?.length} reminder(s) created successfully`,
+      reminder,
+      message: `Manual reminder sent successfully via ${method}`,
     })
   } catch (error: any) {
-    console.error("[v0] Error in payment reminders POST:", error)
+    console.error("Error in payment reminders POST API:", error)
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 }

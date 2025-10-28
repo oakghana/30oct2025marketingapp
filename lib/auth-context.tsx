@@ -137,6 +137,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (fetchAttempted.current) return
     fetchAttempted.current = true
 
+    console.log("[v0] AuthContext: Starting session check...")
+
     // Check current session
     supabase.auth.getSession().then(({ data: { session }, error }) => {
       if (error) {
@@ -146,13 +148,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return
       }
 
+      console.log("[v0] Session check result:", session ? "Session found" : "No session")
+
       if (session?.user) {
+        console.log("[v0] Fetching profile for user:", session.user.id)
         fetchUserProfile(session.user.id).then((profile) => {
+          console.log("[v0] Profile fetch complete:", profile ? "Success" : "Failed")
           setUser(profile)
           setLoading(false)
           setInitialLoadComplete(true)
         })
       } else {
+        console.log("[v0] No active session, user not logged in")
         setLoading(false)
         setInitialLoadComplete(true)
       }
@@ -161,7 +168,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Listen for auth changes
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
+      console.log("[v0] Auth state changed:", event, session ? "Session exists" : "No session")
+      
       if (session?.user) {
         const profile = await fetchUserProfile(session.user.id)
         setUser(profile)

@@ -1,13 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useAuth } from "@/lib/auth-context"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CheckCircle, XCircle, Clock, AlertCircle } from "lucide-react"
 import { ApprovalCard } from "@/components/approvals/approval-card"
-import { useRouter } from "next/navigation"
 
 const mockPendingApprovals = [
   {
@@ -76,19 +77,31 @@ const mockApprovedRequests = [
 ]
 
 export default function ApprovalsPage() {
-  const [userRole, setUserRole] = useState<string | null>(null)
+  const { user, loading } = useAuth()
   const router = useRouter()
 
   useEffect(() => {
-    const role = localStorage.getItem("mockUserRole")
-    if (!role || !["admin", "director", "hod"].includes(role)) {
-      router.push("/dashboard")
-    } else {
-      setUserRole(role)
+    // Check if user has appropriate role for approvals
+    if (!loading && user) {
+      const allowedRoles = ["admin", "director", "hod"]
+      if (!allowedRoles.includes(user.role_name)) {
+        router.push("/dashboard")
+      }
     }
-  }, [router])
+  }, [user, loading, router])
 
-  if (!userRole) {
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading approvals...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!user || !["admin", "director", "hod"].includes(user.role_name)) {
     return null
   }
 
@@ -172,7 +185,7 @@ export default function ApprovalsPage() {
             <CardContent>
               <div className="space-y-4">
                 {mockPendingApprovals.map((request) => (
-                  <ApprovalCard key={request.id} request={request} userRole={userRole} />
+                  <ApprovalCard key={request.id} request={request} userRole={user?.role_name || ""} />
                 ))}
               </div>
             </CardContent>

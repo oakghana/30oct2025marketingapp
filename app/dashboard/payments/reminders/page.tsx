@@ -6,16 +6,32 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
-import { getCurrentUser } from "@/lib/mock-auth"
+import { useAuth } from "@/lib/auth-context"
 import { mockInvoices } from "@/lib/mock-data"
 import { Mail, MessageSquare } from "lucide-react"
 import Image from "next/image"
 
 export default function PaymentRemindersPage() {
-  const currentUser = getCurrentUser()
+  const { user, loading } = useAuth()
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([])
   const [reminderType, setReminderType] = useState<"email" | "sms">("email")
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">Loading...</div>
+      </div>
+    )
+  }
+
+  if (!user) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">Please log in to view payment reminders</div>
+      </div>
+    )
+  }
 
   const overdueInvoices = mockInvoices
     .filter((inv) => inv.status === "overdue" || inv.status === "sent" || inv.status === "partially_paid")

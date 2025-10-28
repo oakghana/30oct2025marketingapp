@@ -31,6 +31,7 @@ import {
   Receipt,
   UserCheck,
   Percent,
+  ExternalLink,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import Link from "next/link"
@@ -226,6 +227,54 @@ export function DashboardLayout({ children, userRole }: DashboardLayoutProps) {
           )
         })}
       </nav>
+
+      {/* Self-Service Link - Not for non-staff and client roles */}
+      {userRole !== "non-staff" && userRole !== "client" && (
+        <div className="border-t px-3 py-2">
+          {!sidebarCollapsed || mobile ? (
+            <a
+              href="https://request.qccapps.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              <ExternalLink className="h-5 w-5 flex-shrink-0" />
+              <span>Self Service</span>
+            </a>
+          ) : (
+            <a
+              href="https://request.qccapps.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              title="Self Service"
+            >
+              <ExternalLink className="h-5 w-5" />
+            </a>
+          )}
+        </div>
+      )}
+
+      {/* Help Console */}
+      <div className="border-t px-3 py-2">
+        {!sidebarCollapsed || mobile ? (
+          <button
+            onClick={() => window.open("/help", "_blank")}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <HelpCircle className="h-5 w-5 flex-shrink-0" />
+            <span>Help & Support</span>
+          </button>
+        ) : (
+          <button
+            onClick={() => window.open("/help", "_blank")}
+            className="flex w-full items-center justify-center rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            title="Help & Support"
+          >
+            <HelpCircle className="h-5 w-5" />
+          </button>
+        )}
+      </div>
 
       {/* User Info */}
       {!sidebarCollapsed && (
