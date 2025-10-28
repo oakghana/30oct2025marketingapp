@@ -18,7 +18,7 @@ export async function GET() {
     // Get user profile with role and location
     const { data: userProfile } = await supabase
       .from("user_profiles")
-      .select("id, location_id, role, locations(type)")
+      .select("id, location_id, role_id, roles!inner(name), locations!inner(type)")
       .eq("id", authUser.id)
       .single()
 
@@ -26,7 +26,7 @@ export async function GET() {
       return NextResponse.json({ success: false, error: "User profile not found" }, { status: 404 })
     }
 
-    const roleName = userProfile.role || ""
+    const roleName = (userProfile.roles as any)?.name || ""
     const locationType = (userProfile.locations as any)?.type || ""
     const isHeadOffice =
       locationType === "head_office" || ["accounts", "admin", "director", "hod"].includes(roleName)

@@ -197,7 +197,7 @@ export default function ChemicalsPage() {
           variant={item.status === "active" ? "default" : "secondary"}
           className={item.status === "active" ? "bg-green-600" : "bg-red-600"}
         >
-          {item.status.toUpperCase()}
+          {(item.status || "inactive").toUpperCase()}
         </Badge>
       ),
     },

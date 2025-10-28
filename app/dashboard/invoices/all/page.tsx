@@ -9,8 +9,6 @@ import { ChevronDown, Download, Eye, Edit, Trash2, Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/hooks/use-toast"
 import { generateInvoicePDF } from "@/lib/invoice-pdf"
-import { getInvoices } from "@/lib/supabase/queries"
-import { mapInvoiceFromDb } from "@/lib/supabase/mappers"
 
 export default function AllInvoicesPage() {
   const router = useRouter()
@@ -23,14 +21,35 @@ export default function AllInvoicesPage() {
   useEffect(() => {
     async function fetchInvoices() {
       try {
-        const data = await getInvoices()
-        const mappedData = data.map(mapInvoiceFromDb)
+        const response = await fetch("/api/invoices")
+        const result = await response.json()
+        
+        if (!response.ok) {
+          throw new Error(result.error || "Failed to fetch invoices")
+        }
+        
+        // Map the API response to the expected format
+        const mappedData = (result.invoices || []).map((invoice: any) => ({
+          id: invoice.id,
+          invoiceNumber: invoice.invoice_number,
+          clientName: invoice.client?.name || invoice.client_name,
+          estimateNumber: invoice.estimate?.estimate_number || invoice.estimate_number,
+          jcrNumber: invoice.estimate?.jcr_number || invoice.jcr_number,
+          amount: invoice.total_amount,
+          status: invoice.status,
+          paymentStatus: invoice.payment_status,
+          date: invoice.invoice_date,
+          dueDate: invoice.due_date,
+          location: invoice.location?.name,
+          preparedBy: invoice.prepared_by_user?.full_name,
+        }))
+        
         setInvoices(mappedData)
       } catch (error) {
         console.error("[v0] Error fetching invoices:", error)
         toast({
           title: "Error",
-          description: "Failed to load invoices. Please try again.",
+          description: error instanceof Error ? error.message : "Failed to load invoices. Please try again.",
           variant: "destructive",
         })
       } finally {

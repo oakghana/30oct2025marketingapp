@@ -20,12 +20,13 @@ export async function GET(request: NextRequest) {
     // Get user profile with location
     const { data: userProfile } = await supabase
       .from("user_profiles")
-      .select("location_id, role")
+      .select("location_id, role_id, roles!inner(name)")
       .eq("id", user.id)
       .single()
 
     const userLocationId = userProfile?.location_id
-    const isHeadOffice = userProfile?.role === "accounts" || userProfile?.role === "marketing-head"
+    const roleName = (userProfile?.roles as any)?.name || ""
+    const isHeadOffice = ["accounts", "marketing-head", "admin", "director", "hod"].includes(roleName)
 
     // Build query for payment reminders with invoice and client details
     let query = supabase
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
       .select(
         `
         *,
-        invoices (
+        invoice:invoices!payment_reminders_invoice_id_fkey (
           id,
           invoice_number,
           total_amount,
@@ -41,14 +42,14 @@ export async function GET(request: NextRequest) {
           status,
           location_id,
           client_id,
-          clients (
+          client:clients (
             id,
             name,
             email,
             phone
           )
         ),
-        user_profiles (
+        sent_by_user:user_profiles!payment_reminders_sent_by_fkey (
           id,
           full_name
         )
