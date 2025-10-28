@@ -1,18 +1,60 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { createClient, getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
+    const sessionSupabase = await createClient()
     const supabase = getSupabaseAdminClient()
 
-    // Get total invoices with amounts
-    const { data: allInvoices } = await supabase.from("invoices").select("total_amount, status, created_at, due_date")
+    // Get current user to determine location filtering
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
+    if (!authUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    // Get user profile with role and location
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("id, location_id, role_id, roles(name), locations(type)")
+      .eq("id", authUser.id)
+      .single()
+
+    if (!userProfile) {
+      return NextResponse.json({ error: "User profile not found" }, { status: 404 })
+    }
+
+    const isRegionalAccount = userProfile.roles?.name === "regional-account"
+    const isHeadOffice =
+      userProfile.locations?.type === "head_office" ||
+      ["accounts", "admin", "director"].includes(userProfile.roles?.name || "")
+    const userLocationId = userProfile.location_id
+
+    // Build location filter for invoices/payments based on user role
+    let invoiceQuery = supabase.from("invoices").select("total_amount, status, created_at, due_date, location_id")
+
+    // Regional accounts can only see their location's data
+    if (isRegionalAccount && !isHeadOffice && userLocationId) {
+      invoiceQuery = invoiceQuery.eq("location_id", userLocationId)
+    }
+
+    const { data: allInvoices } = await invoiceQuery
 
     const totalInvoices = allInvoices?.length || 0
     const totalInvoiceAmount = allInvoices?.reduce((sum, inv) => sum + (inv.total_amount || 0), 0) || 0
 
-    // Get payments data
-    const { data: allPayments } = await supabase.from("payments").select("amount, status, payment_date, created_at")
+    // Get payments data - filter by location for regional accounts via invoice join
+    let paymentQuery = supabase
+      .from("payments")
+      .select("amount, status, payment_date, created_at, invoice_id, invoices!inner(location_id)")
+
+    if (isRegionalAccount && !isHeadOffice && userLocationId) {
+      paymentQuery = paymentQuery.eq("invoices.location_id", userLocationId)
+    }
+
+    const { data: allPayments } = await paymentQuery
 
     const totalPayments = allPayments?.length || 0
     const totalPaidAmount =
@@ -114,8 +156,16 @@ export async function GET() {
       { status: "Overdue", count: overdueInvoices },
     ]
 
-    // Top clients by revenue
-    const { data: clientRevenue } = await supabase.from("invoices").select("client_id, total_amount, clients(name)")
+    // Top clients by revenue - filter by location
+    let clientRevenueQuery = supabase
+      .from("invoices")
+      .select("client_id, total_amount, location_id, clients(name)")
+
+    if (isRegionalAccount && !isHeadOffice && userLocationId) {
+      clientRevenueQuery = clientRevenueQuery.eq("location_id", userLocationId)
+    }
+
+    const { data: clientRevenue } = await clientRevenueQuery
 
     const clientTotals: Record<string, { name: string; amount: number }> = {}
 
@@ -138,19 +188,31 @@ export async function GET() {
         revenue: Math.round(client.amount),
       }))
 
-    // Recent activity (last 7 days)
+    // Recent activity (last 7 days) - filter by location
     const sevenDaysAgo = new Date()
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
 
-    const { count: recentInvoices } = await supabase
+    let recentInvoicesQuery = supabase
       .from("invoices")
       .select("*", { count: "exact", head: true })
       .gte("created_at", sevenDaysAgo.toISOString())
 
-    const { count: recentPayments } = await supabase
+    if (isRegionalAccount && !isHeadOffice && userLocationId) {
+      recentInvoicesQuery = recentInvoicesQuery.eq("location_id", userLocationId)
+    }
+
+    const { count: recentInvoices } = await recentInvoicesQuery
+
+    let recentPaymentsQuery = supabase
       .from("payments")
-      .select("*", { count: "exact", head: true })
+      .select("*, invoices!inner(location_id)", { count: "exact", head: true })
       .gte("created_at", sevenDaysAgo.toISOString())
+
+    if (isRegionalAccount && !isHeadOffice && userLocationId) {
+      recentPaymentsQuery = recentPaymentsQuery.eq("invoices.location_id", userLocationId)
+    }
+
+    const { count: recentPayments } = await recentPaymentsQuery
 
     return NextResponse.json({
       // Summary metrics

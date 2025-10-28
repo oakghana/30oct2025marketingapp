@@ -39,16 +39,16 @@ export default function DashboardPage() {
       case "marketing-head-office":
       case "marketing-staff":
       case "regional-marketing":
-        return <MarketingDashboard />
+        return <MarketingDashboard user={user} />
       case "accounts":
       case "regional-accounts":
-        return <AccountsDashboard />
+        return <AccountsDashboard user={user} />
       case "staff":
-        return <StaffDashboard />
+        return <StaffDashboard user={user} />
       case "non-staff":
         return <ClientDashboard />
       default:
-        return <StaffDashboard />
+        return <StaffDashboard user={user} />
     }
   }
 

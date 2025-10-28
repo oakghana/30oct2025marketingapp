@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { createClient, getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET(request: Request) {
   try {
@@ -9,7 +9,36 @@ export async function GET(request: Request) {
 
     console.log("[v0] Fetching pest requests for user:", userId, "role:", userRole)
 
+    const sessionSupabase = await createClient()
     const supabase = getSupabaseAdminClient()
+
+    // Get current user for location filtering
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
+    let userLocationId: string | null = null
+    let isRegionalMarketing = false
+
+    if (authUser) {
+      const { data: userProfile } = await supabase
+        .from("user_profiles")
+        .select("id, location_id, role_id, roles(name), locations(type)")
+        .eq("id", authUser.id)
+        .single()
+
+      if (userProfile) {
+        userLocationId = userProfile.location_id
+        isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
+        const isHeadOffice =
+          userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director", "hod"].includes(userProfile.roles?.name || "")
+
+        // Regional marketing can only see their location's requests; head office sees all
+        if (isRegionalMarketing && !isHeadOffice && userLocationId) {
+          // Will filter below
+        }
+      }
+    }
 
     let query = supabase
       .from("pest_requests")
@@ -23,6 +52,11 @@ export async function GET(request: Request) {
       `,
       )
       .order("created_at", { ascending: false })
+
+    // Filter by location for regional marketing
+    if (isRegionalMarketing && userLocationId) {
+      query = query.eq("location_id", userLocationId)
+    }
 
     // If user is non-staff or client, only show their requests
     if ((userRole === "non-staff" || userRole === "client") && userId) {

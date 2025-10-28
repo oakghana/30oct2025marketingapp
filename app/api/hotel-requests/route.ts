@@ -1,15 +1,45 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { createClient, getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET(request: NextRequest) {
   try {
+    const sessionSupabase = await createClient()
     const supabase = getSupabaseAdminClient()
 
+    // Get current user for location filtering
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
     // Fetch hotel requests with requester information
-    const { data, error } = await supabase
+    let query = supabase
       .from("hotel_requests")
-      .select("*, requester:user_profiles!hotel_requests_requested_by_fkey(full_name, email)")
+      .select("*, requester:user_profiles!hotel_requests_requested_by_fkey(full_name, email, location_id)")
       .order("created_at", { ascending: false })
+
+    // Apply location filter for regional marketing users
+    if (authUser) {
+      const { data: userProfile } = await supabase
+        .from("user_profiles")
+        .select("id, location_id, roles(name), locations(type)")
+        .eq("id", authUser.id)
+        .single()
+
+      if (userProfile) {
+        const isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
+        const isHeadOffice =
+          userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director"].includes(userProfile.roles?.name || "")
+        const userLocationId = userProfile.location_id
+
+        // Regional marketing can only see requests from their location
+        if (isRegionalMarketing && !isHeadOffice && userLocationId) {
+          // Filter via the requester's location
+          query = query.eq("requester.location_id", userLocationId)
+        }
+      }
+    }
+
+    const { data, error } = await query
 
     if (error) throw error
 

@@ -1,20 +1,43 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
-import { cookies } from "next/headers"
+import { createClient, getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
+    const sessionSupabase = await createClient()
     const supabase = getSupabaseAdminClient()
-    const cookieStore = await cookies()
-    const userCookie = cookieStore.get("user")
 
-    if (!userCookie) {
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
+    if (!authUser) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
-    const user = JSON.parse(userCookie.value)
+    // Get user profile with location
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("id, location_id, roles(name), locations(type)")
+      .eq("id", authUser.id)
+      .single()
 
-    const { data: requests } = await supabase.from("pest_requests").select("id, status").eq("created_by", user.id)
+    if (!userProfile) {
+      return NextResponse.json({ error: "User profile not found" }, { status: 404 })
+    }
+
+    const isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
+    const isHeadOffice =
+      userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director"].includes(userProfile.roles?.name || "")
+    const userLocationId = userProfile.location_id
+
+    // Build query with location filter for regional marketing
+    let requestQuery = supabase.from("pest_requests").select("id, status").eq("requested_by", userProfile.id)
+
+    if (isRegionalMarketing && !isHeadOffice && userLocationId) {
+      requestQuery = requestQuery.eq("location_id", userLocationId)
+    }
+
+    const { data: requests } = await requestQuery
 
     const myRequests = requests?.length || 0
     const pendingRequests = requests?.filter((r) => r.status === "pending" || r.status === "submitted").length || 0

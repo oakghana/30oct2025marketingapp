@@ -18,7 +18,7 @@ interface PestRequest {
   created_at: string
 }
 
-export function StaffDashboard() {
+export function StaffDashboard({ user }: { user: any }) {
   const [stats, setStats] = useState<StaffStats>({
     myRequests: 0,
     pendingRequests: 0,
@@ -51,8 +51,10 @@ export function StaffDashboard() {
       }
     }
 
-    fetchData()
-  }, [])
+    if (user) {
+      fetchData()
+    }
+  }, [user])
 
   if (loading) {
     return <div className="flex items-center justify-center p-8">Loading...</div>
