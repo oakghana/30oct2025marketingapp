@@ -6,7 +6,13 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server"
 export const dynamic = "force-dynamic"
 export const revalidate = 0
 
+// Simple in-memory cache for profiles (5 minute TTL)
+const profileCache = new Map<string, { data: any; timestamp: number }>()
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+
 export async function GET() {
+  const startTime = Date.now()
+  
   try {
     const cookieStore = await cookies()
 
@@ -43,14 +49,31 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    // Check cache first
+    const cached = profileCache.get(authUser.id)
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+      console.log(`[v0] Profile cache hit for user: ${authUser.id} (${Date.now() - startTime}ms)`)
+      return NextResponse.json(cached.data)
+    }
+
     const adminClient = getSupabaseAdminClient()
 
     const { data: profile, error: profileError } = await adminClient
       .from("user_profiles")
       .select(
         `
-        *,
-        role:roles(id, name, display_name),
+        id,
+        email,
+        full_name,
+        phone,
+        staff_number,
+        role_id,
+        department_id,
+        location_id,
+        rank,
+        user_type,
+        is_active,
+        role:roles!inner(id, name, display_name),
         department:departments(id, name),
         location:locations(id, name)
       `,
@@ -68,24 +91,49 @@ export async function GET() {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 })
     }
 
-    // Return the profile data
-    return NextResponse.json({
+    // Prepare the response data
+    const role = Array.isArray(profile.role) ? profile.role[0] : profile.role
+    const department = Array.isArray(profile.department) ? profile.department[0] : profile.department
+    const location = Array.isArray(profile.location) ? profile.location[0] : profile.location
+
+    const responseData = {
       id: profile.id,
       email: profile.email,
       full_name: profile.full_name,
       phone: profile.phone,
       staff_number: profile.staff_number,
       role_id: profile.role_id,
-      role_name: profile.role?.name || "",
-      role_display_name: profile.role?.display_name || "",
+      role_name: role?.name || "",
+      role_display_name: role?.display_name || "",
       department_id: profile.department_id,
-      department_name: profile.department?.name || null,
+      department_name: department?.name || null,
       location_id: profile.location_id,
-      location_name: profile.location?.name || null,
+      location_name: location?.name || null,
       rank: profile.rank,
       user_type: profile.user_type,
       is_active: profile.is_active,
+    }
+
+    // Cache the profile
+    profileCache.set(authUser.id, {
+      data: responseData,
+      timestamp: Date.now(),
     })
+
+    // Clean up old cache entries (keep cache size manageable)
+    if (profileCache.size > 1000) {
+      const now = Date.now()
+      for (const [key, value] of profileCache.entries()) {
+        if (now - value.timestamp > CACHE_TTL) {
+          profileCache.delete(key)
+        }
+      }
+    }
+
+    const duration = Date.now() - startTime
+    console.log(`[v0] Profile fetched from DB for user: ${authUser.id} (${duration}ms)`)
+
+    return NextResponse.json(responseData)
   } catch (error) {
     console.error("[v0] Unexpected error in profile API:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })
