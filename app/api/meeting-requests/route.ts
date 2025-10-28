@@ -1,23 +1,58 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
+    const sessionSupabase = await getSupabaseServerClient()
     const supabase = getSupabaseAdminClient()
 
+    // Get current user for location filtering
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
     // Fetch meeting requests with requester information
-    const { data, error } = await supabase
+    let query = supabase
       .from("meeting_requests")
       .select(`
         *,
         requester:user_profiles!meeting_requests_requested_by_fkey(
           full_name,
-          email
+          email,
+          location_id
         )
       `)
       .order("created_at", { ascending: false })
 
-    if (error) {
+    // Apply location filter for regional marketing users
+    if (authUser) {
+      const { data: userProfile } = await supabase
+        .from("user_profiles")
+        .select("id, location_id, roles(name), locations(type)")
+        .eq("id", authUser.id)
+        .single()
+
+      if (userProfile) {
+        const roleName = userProfile.roles?.name || ""
+        const locationType = userProfile.locations?.type || ""
+        const userLocationId = userProfile.location_id
+
+        // Head office marketing roles see all locations
+        const isHeadOfficeMarketing = ["marketing-head", "marketing-head-office"].includes(roleName)
+        const isHeadOffice = locationType === "head-office" || isHeadOfficeMarketing || ["admin", "director", "hod"].includes(roleName)
+        
+        // Only regional marketing users are filtered by location
+        const isRegionalMarketing = roleName === "marketing-regional" && !isHeadOffice
+
+        // Regional marketing can only see requests from their location
+        if (isRegionalMarketing && userLocationId) {
+          // Filter via the requester's location
+          query = query.eq("requester.location_id", userLocationId)
+        }
+      }
+    }
+
+    const { data, error } = await query {
       console.error("Error fetching meeting requests:", error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }

@@ -29,14 +29,17 @@ export async function GET(request: Request) {
 
       if (userProfile) {
         userLocationId = userProfile.location_id
-        isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
-        const isHeadOffice =
-          userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director", "hod"].includes(userProfile.roles?.name || "")
+        const roleName = userProfile.roles?.name || ""
+        const locationType = userProfile.locations?.type || ""
+        
+        // Head office marketing roles see all locations
+        const isHeadOfficeMarketing = ["marketing-head", "marketing-head-office"].includes(roleName)
+        const isHeadOffice = locationType === "head-office" || isHeadOfficeMarketing || ["admin", "director", "hod"].includes(roleName)
+        
+        // Regional marketing can only see their location's requests
+        isRegionalMarketing = roleName === "marketing-regional" && !isHeadOffice
 
-        // Regional marketing can only see their location's requests; head office sees all
-        if (isRegionalMarketing && !isHeadOffice && userLocationId) {
-          // Will filter below
-        }
+        // Will filter below if regional
       }
     }
 

@@ -24,11 +24,11 @@ export async function getUserProfile(userId: string) {
 
 /**
  * Determine if a user should see all locations or only their own
- * Head office roles (admin, director, accounts) see all
+ * Head office roles (admin, director, accounts, marketing-head, marketing-head-office, hod) see all
  * Regional roles (regional-account, marketing-regional) see only their location
  */
 export function shouldFilterByLocation(roleName: string): boolean {
-  const headOfficeRoles = ["admin", "director", "accounts", "marketing-head", "hod"]
+  const headOfficeRoles = ["admin", "director", "accounts", "marketing-head", "marketing-head-office", "hod"]
   return !headOfficeRoles.includes(roleName)
 }
 

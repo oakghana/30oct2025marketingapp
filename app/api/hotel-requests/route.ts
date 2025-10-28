@@ -26,13 +26,19 @@ export async function GET(request: NextRequest) {
         .single()
 
       if (userProfile) {
-        const isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
-        const isHeadOffice =
-          userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director"].includes(userProfile.roles?.name || "")
+        const roleName = userProfile.roles?.name || ""
+        const locationType = userProfile.locations?.type || ""
         const userLocationId = userProfile.location_id
 
+        // Head office marketing roles see all locations
+        const isHeadOfficeMarketing = ["marketing-head", "marketing-head-office"].includes(roleName)
+        const isHeadOffice = locationType === "head-office" || isHeadOfficeMarketing || ["admin", "director", "hod"].includes(roleName)
+        
+        // Only regional marketing users are filtered by location
+        const isRegionalMarketing = roleName === "marketing-regional" && !isHeadOffice
+
         // Regional marketing can only see requests from their location
-        if (isRegionalMarketing && !isHeadOffice && userLocationId) {
+        if (isRegionalMarketing && userLocationId) {
           // Filter via the requester's location
           query = query.eq("requester.location_id", userLocationId)
         }
