@@ -4,6 +4,10 @@
 
 The non-staff pest request system requires new database columns that **MUST** be created before the application will work.
 
+## ✅ TYPE ERROR FIXED (Latest Update)
+
+**Important**: The `assigned_location_id` type mismatch has been corrected. The column is now defined as UUID to properly match `locations.id` (which is UUID PRIMARY KEY). The migration script is ready to run successfully.
+
 ## Step-by-Step Migration Instructions
 
 ### 1. Access Supabase SQL Editor
