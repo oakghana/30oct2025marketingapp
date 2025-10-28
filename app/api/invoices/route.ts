@@ -38,7 +38,6 @@ export async function GET() {
       .select(`
         *,
         client:clients(name, email, phone),
-        location:locations(name, region, type),
         prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email)
       `)
       .order("created_at", { ascending: false})
@@ -55,7 +54,19 @@ export async function GET() {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ success: true, invoices: invoices || [] })
+    // Fetch all locations to enrich invoice data
+    const { data: locations } = await supabase.from("locations").select("id, name, region, type")
+    
+    // Create a location map for quick lookup
+    const locationMap = new Map(locations?.map(loc => [loc.id, loc]) || [])
+    
+    // Enrich invoices with location data
+    const enrichedInvoices = invoices?.map(invoice => ({
+      ...invoice,
+      location: invoice.location_id ? locationMap.get(invoice.location_id) : null
+    }))
+
+    return NextResponse.json({ success: true, invoices: enrichedInvoices || [] })
   } catch (error: any) {
     console.error("[v0] Error in invoices API:", error)
     return NextResponse.json({ success: false, error: "Failed to fetch invoices" }, { status: 500 })
