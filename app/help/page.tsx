@@ -32,11 +32,14 @@ import {
   Receipt,
   CheckSquare,
   AlertCircle,
+  Home,
 } from "lucide-react"
 import Link from "next/link"
+import { cn } from "@/lib/utils"
 
 export default function HelpPage() {
   const [searchQuery, setSearchQuery] = useState("")
+  const [activeSection, setActiveSection] = useState("getting-started")
 
   const helpCategories = [
     {
@@ -222,8 +225,98 @@ export default function HelpPage() {
         .filter((category) => category.topics.length > 0)
     : helpCategories
 
+  const scrollToSection = (sectionId: string) => {
+    setActiveSection(sectionId)
+    const element = document.getElementById(sectionId)
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+  }
+
   return (
-    <div className="container mx-auto py-6 space-y-6">
+    <div className="container mx-auto py-6">
+      <div className="flex flex-col lg:flex-row gap-6">
+        {/* Sidebar Navigation */}
+        <aside className="lg:w-64 flex-shrink-0">
+          <div className="sticky top-6 space-y-4">
+            {/* Back to Dashboard */}
+            <Link href="/dashboard">
+              <Button variant="outline" className="w-full justify-start gap-2">
+                <Home className="h-4 w-4" />
+                Back to Dashboard
+              </Button>
+            </Link>
+
+            {/* Navigation Card */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Book className="h-5 w-5 text-primary" />
+                  Topics
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1">
+                {helpCategories.map((category) => {
+                  const Icon = category.icon
+                  const isActive = activeSection === category.id
+                  return (
+                    <button
+                      key={category.id}
+                      onClick={() => scrollToSection(category.id)}
+                      className={cn(
+                        "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left",
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "hover:bg-accent hover:text-accent-foreground"
+                      )}
+                    >
+                      <Icon className={cn("h-4 w-4 flex-shrink-0", !isActive && category.color)} />
+                      <span className="flex-1 truncate">{category.title}</span>
+                      <Badge variant={isActive ? "secondary" : "outline"} className="ml-auto">
+                        {category.topics.length}
+                      </Badge>
+                    </button>
+                  )
+                })}
+              </CardContent>
+            </Card>
+
+            {/* Quick Actions */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <a
+                  href="https://request.qccapps.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full"
+                >
+                  <Button variant="outline" size="sm" className="w-full justify-start gap-2">
+                    <ExternalLink className="h-4 w-4" />
+                    Help Portal
+                  </Button>
+                </a>
+                <a href="mailto:support@qccgh.com" className="w-full">
+                  <Button variant="outline" size="sm" className="w-full justify-start gap-2">
+                    <Mail className="h-4 w-4" />
+                    Email Support
+                  </Button>
+                </a>
+                <a href="tel:+233302123456" className="w-full">
+                  <Button variant="outline" size="sm" className="w-full justify-start gap-2">
+                    <Phone className="h-4 w-4" />
+                    Call Support
+                  </Button>
+                </a>
+              </CardContent>
+            </Card>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <div className="flex-1 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -430,6 +523,8 @@ export default function HelpPage() {
           </div>
         </CardContent>
       </Card>
+        </div>
+      </div>
     </div>
   )
 }
