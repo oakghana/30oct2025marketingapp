@@ -99,7 +99,7 @@ export async function createUserWithAuth(userData: {
       full_name: `${userData.firstName} ${userData.lastName}`, // Combine first and last name
       phone: userData.phoneNumber || null,
       staff_number: userData.employeeId || null,
-      user_type: userData.userType,
+      user_type: userData.userType || "staff", // Default to staff if not provided
       role_id: roleId,
       location_id: locationId,
       department_id: departmentId,

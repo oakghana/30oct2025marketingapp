@@ -103,6 +103,7 @@ export default function CreateUserPage() {
       setFormData({
         ...formData,
         workflowRole: value,
+        userType: "non-staff", // Set user type based on role
         department: "",
         rank: "",
         employeeId: "",
@@ -116,7 +117,7 @@ export default function CreateUserPage() {
         },
       })
     } else {
-      setFormData({ ...formData, workflowRole: value })
+      setFormData({ ...formData, workflowRole: value, userType: "staff" }) // Set user type based on role
     }
   }
 
@@ -127,7 +128,16 @@ export default function CreateUserPage() {
     try {
       console.log("[v0] Submitting user creation:", formData.email)
 
-      const result = await createUserWithAuth(formData)
+      // Ensure userType is set based on role before submitting
+      const selectedRole = roles.find((r) => r.id.toString() === formData.workflowRole)
+      const userType = selectedRole?.name === "non-staff" ? "non-staff" : "staff"
+
+      const submissionData = {
+        ...formData,
+        userType, // Ensure userType is always set correctly
+      }
+
+      const result = await createUserWithAuth(submissionData)
 
       if (result.success) {
         toast({
