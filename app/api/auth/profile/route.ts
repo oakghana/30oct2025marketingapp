@@ -73,13 +73,14 @@ export async function GET() {
         rank,
         user_type,
         is_active,
-        role:roles!inner(id, name, display_name),
+        role:roles(id, name, display_name),
         department:departments(id, name),
         location:locations(id, name)
       `,
       )
       .eq("id", authUser.id)
-      .single()
+      .limit(1)
+      .maybeSingle()
 
     if (profileError) {
       console.error("[v0] Error fetching profile:", profileError.message)

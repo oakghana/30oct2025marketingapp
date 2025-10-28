@@ -43,14 +43,15 @@ export async function POST(request: Request) {
       .from("user_profiles")
       .select(`
         *,
-        roles:role_id (
+        roles(
           id,
           name,
           display_name
         )
       `)
       .eq("id", authData.user.id)
-      .single()
+      .limit(1)
+      .maybeSingle()
 
     if (profileError) {
       console.log("[v0] Profile fetch error:", profileError.message)
