@@ -62,7 +62,7 @@ export default function PaymentRemindersPage() {
       if (filterStatus !== "all") {
         params.append("status", filterStatus)
       }
-      const res = await fetch(`/api/payment-reminders?${params}`)
+      const res = await fetch(`/api/invoices/overdue?${params}`)
       if (!res.ok) {
         let errorMessage = "Failed to fetch invoices"
         try {
