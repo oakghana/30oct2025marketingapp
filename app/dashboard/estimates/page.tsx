@@ -4,9 +4,8 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ChevronDown, Download, Loader2 } from "lucide-react"
+import { Download, Loader2, Plus, Edit, Eye, Send } from "lucide-react"
 import Link from "next/link"
 import { generatePDF } from "@/lib/pdf-generator"
 import { useToast } from "@/hooks/use-toast"
@@ -100,15 +99,26 @@ export default function EstimatesPage() {
     <div className="p-6 space-y-6">
       <div className="bg-white rounded-lg shadow-sm border border-gray-200">
         <div className="p-6 border-b border-gray-200">
-          <h1 className="text-2xl font-normal text-gray-600">
-            Raise Your Invoice on the Updated JCR Estimate Here [ **PLEASE SELECT THE RIGHT JCR DATA]
-          </h1>
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-semibold text-gray-900">
+              Estimates with JCR Data
+            </h1>
+            <Link href="/dashboard/estimates/create">
+              <Button className="gap-2">
+                <Plus className="h-4 w-4" />
+                Create New Estimate
+              </Button>
+            </Link>
+          </div>
+          <p className="text-sm text-muted-foreground mt-1">
+            Manage estimates from Marketing Department - Add JCR data and send to Accounts for invoicing
+          </p>
         </div>
 
         <div className="p-6">
           <div className="mb-6 flex items-center justify-between">
             <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent">
-              Estimates With JCR From Marketing Department
+              All Estimates
             </Button>
             <Button onClick={handleDownloadPDF} variant="outline" className="gap-2 bg-transparent">
               <Download className="h-4 w-4" />
@@ -180,24 +190,33 @@ export default function EstimatesPage() {
                         {new Date(estimate.created_at).toLocaleDateString()}
                       </TableCell>
                       <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm">
-                              Select Action <ChevronDown className="ml-1 h-4 w-4" />
+                        <div className="flex items-center gap-2">
+                          <Link href={`/dashboard/estimates/view?id=${estimate.id}`}>
+                            <Button variant="ghost" size="sm" title="View Details">
+                              <Eye className="h-4 w-4" />
                             </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            {estimate.sent_to_accounts ? (
-                              <DropdownMenuItem disabled>Invoice Already Generated</DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem asChild>
-                                <Link href={`/dashboard/invoices/raise?estimateId=${estimate.id}`}>
-                                  RAISE AN INVOICE
-                                </Link>
-                              </DropdownMenuItem>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                          </Link>
+                          {!estimate.sent_to_accounts && (
+                            <>
+                              <Link href={`/dashboard/estimates/create?estimateId=${estimate.id}`}>
+                                <Button variant="ghost" size="sm" title="Edit Estimate">
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                              </Link>
+                              <Link href={`/dashboard/invoices/raise?estimateId=${estimate.id}`}>
+                                <Button variant="outline" size="sm">
+                                  <Send className="h-4 w-4 mr-1" />
+                                  Raise Invoice
+                                </Button>
+                              </Link>
+                            </>
+                          )}
+                          {estimate.sent_to_accounts && (
+                            <span className="text-xs text-muted-foreground px-2 py-1 bg-green-50 text-green-700 rounded">
+                              Invoice Generated
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))

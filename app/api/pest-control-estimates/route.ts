@@ -152,3 +152,85 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Failed to fetch estimates" }, { status: 500 })
   }
 }
+
+export async function POST(request: NextRequest) {
+  try {
+    const adminSupabase = getSupabaseAdminClient()
+    const userSupabase = await createClient()
+
+    // Get current user
+    const {
+      data: { user },
+    } = await userSupabase.auth.getUser()
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const {
+      pest_request_id,
+      jcr_number,
+      client_name,
+      client_email,
+      client_phone,
+      discount_percentage = 0,
+      commission_rate = 0,
+      total_cost,
+      chemicals_used = [],
+      notes = "",
+      sent_to_accounts = false,
+      status = "draft",
+    } = body
+
+    // Validation
+    if (!jcr_number) {
+      return NextResponse.json({ error: "JCR number is required" }, { status: 400 })
+    }
+
+    if (!chemicals_used || chemicals_used.length === 0) {
+      return NextResponse.json({ error: "At least one chemical/service item is required" }, { status: 400 })
+    }
+
+    // Generate estimate number
+    const estimateNumber = `EST-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`
+
+    // Create estimate
+    const { data: estimate, error } = await adminSupabase
+      .from("pest_control_estimates")
+      .insert({
+        estimate_number: estimateNumber,
+        jcr_number,
+        request_id: pest_request_id,
+        client_name,
+        client_email,
+        client_phone,
+        discount_percentage,
+        commission_rate,
+        total_cost,
+        chemicals_used,
+        notes,
+        sent_to_accounts,
+        status,
+        created_by: user.id,
+      })
+      .select()
+      .single()
+
+    if (error) {
+      console.error("[v0] Error creating estimate:", error)
+      throw error
+    }
+
+    console.log("[v0] Created estimate:", estimate.estimate_number)
+
+    return NextResponse.json({
+      success: true,
+      data: estimate,
+      message: "Estimate created successfully",
+    })
+  } catch (error) {
+    console.error("[v0] Error in POST pest-control-estimates:", error)
+    return NextResponse.json({ error: "Failed to create estimate" }, { status: 500 })
+  }
+}

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Search, Eye, Plus, CheckCircle2, Circle, Clock, UserPlus, CheckCircle, XCircle } from "lucide-react"
+import { Search, Eye, Plus, CheckCircle2, Circle, Clock, UserPlus, CheckCircle, XCircle, FileText } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
@@ -366,6 +366,15 @@ export default function PestRequestsPage() {
                               <Eye className="h-4 w-4" />
                             </Link>
                           </Button>
+
+                          {request.status === "approved" && (
+                            <Button variant="outline" size="sm" title="Create Estimate" asChild>
+                              <Link href={`/dashboard/estimates/create?pestRequestId=${request.id}`}>
+                                <FileText className="h-4 w-4 mr-1" />
+                                Create Estimate
+                              </Link>
+                            </Button>
+                          )}
 
                           {canAssign && request.status === "pending" && (
                             <>
