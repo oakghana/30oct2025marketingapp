@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Search, Plus, MoreVertical, UserCheck, UserX, Edit, Trash2, Loader2 } from "lucide-react"
+import { Search, Plus, MoreVertical, UserCheck, UserX, Edit, Trash2, Loader2, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 
@@ -28,6 +28,8 @@ export default function UsersPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [roleFilter, setRoleFilter] = useState("all")
+  const [sortField, setSortField] = useState<keyof User | "role_name" | "location_name">("full_name")
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
   const { toast } = useToast()
 
   useEffect(() => {
@@ -45,14 +47,51 @@ export default function UsersPage() {
     fetchUsers()
   }, [])
 
-  const filteredUsers = users.filter((user) => {
-    const matchesSearch =
-      user.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email?.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? user.is_active : !user.is_active)
-    const matchesRole = roleFilter === "all" || user.role?.name === roleFilter
-    return matchesSearch && matchesStatus && matchesRole
-  })
+  const handleSort = (field: keyof User | "role_name" | "location_name") => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc")
+    } else {
+      setSortField(field)
+      setSortDirection("asc")
+    }
+  }
+
+  const filteredUsers = users
+    .filter((user) => {
+      const matchesSearch =
+        user.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        user.email?.toLowerCase().includes(searchTerm.toLowerCase())
+      const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? user.is_active : !user.is_active)
+      const matchesRole = roleFilter === "all" || user.role?.name === roleFilter
+      return matchesSearch && matchesStatus && matchesRole
+    })
+    .sort((a, b) => {
+      let aVal: any
+      let bVal: any
+
+      if (sortField === "role_name") {
+        aVal = a.role?.display_name || ""
+        bVal = b.role?.display_name || ""
+      } else if (sortField === "location_name") {
+        aVal = a.location?.name || ""
+        bVal = b.location?.name || ""
+      } else {
+        aVal = a[sortField as keyof User] || ""
+        bVal = b[sortField as keyof User] || ""
+      }
+
+      if (typeof aVal === "string" && typeof bVal === "string") {
+        return sortDirection === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal)
+      }
+      if (typeof aVal === "boolean" && typeof bVal === "boolean") {
+        return sortDirection === "asc" ? (aVal === bVal ? 0 : aVal ? 1 : -1) : bVal === aVal ? 0 : bVal ? 1 : -1
+      }
+      if (aVal instanceof Date && bVal instanceof Date) {
+        return sortDirection === "asc" ? aVal.getTime() - bVal.getTime() : bVal.getTime() - aVal.getTime()
+      }
+
+      return 0
+    })
 
   const uniqueRoles = Array.from(new Set(users.map((u) => u.role?.display_name).filter(Boolean)))
 
@@ -188,12 +227,108 @@ export default function UsersPage() {
                 <table className="w-full">
                   <thead className="bg-muted/50">
                     <tr>
-                      <th className="text-left p-4 font-medium text-sm">Name</th>
-                      <th className="text-left p-4 font-medium text-sm">Email</th>
-                      <th className="text-left p-4 font-medium text-sm">Role</th>
-                      <th className="text-left p-4 font-medium text-sm">Location</th>
-                      <th className="text-left p-4 font-medium text-sm">Status</th>
-                      <th className="text-left p-4 font-medium text-sm">Last Updated</th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("full_name")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Name
+                          {sortField === "full_name" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("email")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Email
+                          {sortField === "email" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("role_name")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Role
+                          {sortField === "role_name" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("location_name")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Location
+                          {sortField === "location_name" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("is_active")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Status
+                          {sortField === "is_active" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
+                      <th
+                        className="text-left p-4 font-medium text-sm cursor-pointer hover:bg-muted/70 transition-colors"
+                        onClick={() => handleSort("updated_at")}
+                      >
+                        <div className="flex items-center gap-2">
+                          Last Updated
+                          {sortField === "updated_at" ? (
+                            sortDirection === "asc" ? (
+                              <ArrowUp className="h-4 w-4" />
+                            ) : (
+                              <ArrowDown className="h-4 w-4" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="h-4 w-4 opacity-50" />
+                          )}
+                        </div>
+                      </th>
                       <th className="text-right p-4 font-medium text-sm">Actions</th>
                     </tr>
                   </thead>

@@ -365,10 +365,10 @@ export default function EditUserPage() {
                         id: rank.id,
                         name: rank.name,
                       }))}
-                      value={formData.rank}
+                      value={ranks.find((r) => r.name === formData.rank)?.id.toString() || ""}
                       onValueChange={(value) => {
                         const selectedRank = ranks.find((r) => r.id.toString() === value)
-                        setFormData({ ...formData, rank: selectedRank?.name || value })
+                        setFormData({ ...formData, rank: selectedRank?.name || "" })
                       }}
                       placeholder="Select rank"
                       searchPlaceholder="Search ranks..."
