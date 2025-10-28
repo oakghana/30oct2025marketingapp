@@ -46,10 +46,10 @@ let pendingProfileFetch: Promise<UserProfile | null> | null = null
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false)
   const router = useRouter()
   const { toast } = useToast()
   const fetchAttempted = useRef(false)
-  const initialLoadComplete = useRef(false)
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -142,7 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         console.error("[v0] Session error:", error.message)
         setLoading(false)
-        initialLoadComplete.current = true
+        setInitialLoadComplete(true)
         return
       }
 
@@ -150,11 +150,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchUserProfile(session.user.id).then((profile) => {
           setUser(profile)
           setLoading(false)
-          initialLoadComplete.current = true
+          setInitialLoadComplete(true)
         })
       } else {
         setLoading(false)
-        initialLoadComplete.current = true
+        setInitialLoadComplete(true)
       }
     })
 
@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push("/")
   }
 
-  return <AuthContext.Provider value={{ user, loading, initialLoadComplete: initialLoadComplete.current, signOut, refreshUser }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, initialLoadComplete, signOut, refreshUser }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)

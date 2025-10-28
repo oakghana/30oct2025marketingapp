@@ -16,116 +16,100 @@ export async function GET(request: Request) {
     }
 
     // Get user profile with role
-    const { data: profile } = await supabase
+    const { data: hodProfile, error: profileErr } = await supabase
       .from("user_profiles")
-      .select(`
-        *,
-        roles:role_id (name)
-      `)
+      .select("id, department_id, role_id")
       .eq("id", authUser.id)
       .single()
 
-    if (profile?.roles?.name !== "hod") {
+    if (profileErr) throw profileErr
+    const { data: roleRow, error: roleErr } = await supabase
+      .from("roles")
+      .select("id, name")
+      .eq("id", hodProfile?.role_id)
+      .single()
+
+    if (roleErr) throw roleErr
+    if (roleRow?.name !== "hod") {
       return NextResponse.json({ error: "Forbidden - HOD access required" }, { status: 403 })
     }
 
     const { searchParams } = new URL(request.url)
-    const search = searchParams.get("search") || ""
+    const search = (searchParams.get("search") || "").toLowerCase()
 
-    // TODO: Replace with real database queries
-    // For now, returning mock data
-    const mockStaff = [
-      {
-        id: "1",
-        full_name: "John Doe",
-        email: "john.doe@example.com",
-        staff_number: "STF001",
-        role_name: "marketing-staff",
-        role_display_name: "Marketing Staff",
-        department_name: "Marketing",
-        location_name: "Accra",
-        rank: "Officer",
-        phone: "+233 24 123 4567",
-        user_type: "staff",
-        is_active: true,
-        requests_count: 8,
-        approved_requests: 7,
-        pending_requests: 1,
-        performance_score: 95,
-        last_request_date: "2025-01-15",
-      },
-      {
-        id: "2",
-        full_name: "Jane Smith",
-        email: "jane.smith@example.com",
-        staff_number: "STF002",
-        role_name: "marketing-staff",
-        role_display_name: "Marketing Staff",
-        department_name: "Marketing",
-        location_name: "Kumasi",
-        rank: "Senior Officer",
-        phone: "+233 24 234 5678",
-        user_type: "staff",
-        is_active: true,
-        requests_count: 12,
-        approved_requests: 11,
-        pending_requests: 1,
-        performance_score: 92,
-        last_request_date: "2025-01-14",
-      },
-      {
-        id: "3",
-        full_name: "Michael Brown",
-        email: "michael.brown@example.com",
-        staff_number: "STF003",
-        role_name: "marketing-staff",
-        role_display_name: "Marketing Staff",
-        department_name: "Marketing",
-        location_name: "Takoradi",
-        rank: "Officer",
-        phone: "+233 24 345 6789",
-        user_type: "staff",
-        is_active: true,
-        requests_count: 5,
-        approved_requests: 4,
-        pending_requests: 1,
-        performance_score: 88,
-        last_request_date: "2025-01-13",
-      },
-      {
-        id: "4",
-        full_name: "Sarah Wilson",
-        email: "sarah.wilson@example.com",
-        staff_number: "STF004",
-        role_name: "marketing-staff",
-        role_display_name: "Marketing Staff",
-        department_name: "Marketing",
-        location_name: "Tamale",
-        rank: "Senior Officer",
-        phone: "+233 24 456 7890",
-        user_type: "staff",
-        is_active: true,
-        requests_count: 15,
-        approved_requests: 14,
-        pending_requests: 1,
-        performance_score: 96,
-        last_request_date: "2025-01-16",
-      },
-    ]
+    // Fetch staff in the HOD's department
+    const { data: team, error: teamErr } = await supabase
+      .from("user_profiles")
+      .select("id, full_name, email, phone, rank_id, location_id, created_at, is_active")
+      .eq("department_id", hodProfile.department_id)
 
-    // Filter by search term
-    const filteredStaff = search
-      ? mockStaff.filter(
-          (staff) =>
-            staff.full_name.toLowerCase().includes(search.toLowerCase()) ||
-            staff.staff_number.toLowerCase().includes(search.toLowerCase()) ||
-            staff.email.toLowerCase().includes(search.toLowerCase()),
+    if (teamErr) throw teamErr
+
+    const staffIds = (team || []).map((s) => s.id)
+
+    // Fetch lookups
+    const [{ data: ranks }, { data: locations }] = await Promise.all([
+      supabase.from("ranks").select("id, name"),
+      supabase.from("locations").select("id, name"),
+    ])
+    const rankById = new Map((ranks || []).map((r) => [r.id, r]))
+    const locById = new Map((locations || []).map((l) => [l.id, l]))
+
+    // Fetch requests made by these staff to compute simple activity/performance
+    const [pestRes, meetRes, cardRes, hotelRes] = await Promise.all([
+      supabase.from("pest_requests").select("id, requested_by, status").in("requested_by", staffIds),
+      supabase.from("meeting_requests").select("id, requested_by, status").in("requested_by", staffIds),
+      supabase.from("card_requests").select("id, requested_by, status").in("requested_by", staffIds),
+      supabase.from("hotel_requests").select("id, requested_by, status").in("requested_by", staffIds),
+    ])
+
+    const allReqs = [
+      ...(pestRes.data || []),
+      ...(meetRes.data || []),
+      ...(cardRes.data || []),
+      ...(hotelRes.data || []),
+    ] as Array<{ id: string; requested_by: string; status: string }>
+
+    // Aggregate per staff
+    const activity = new Map<string, { submitted: number; approved: number }>()
+    for (const s of staffIds) activity.set(s, { submitted: 0, approved: 0 })
+    for (const r of allReqs) {
+      const agg = activity.get(r.requested_by) || { submitted: 0, approved: 0 }
+      agg.submitted += 1
+      if (r.status === "approved") agg.approved += 1
+      activity.set(r.requested_by, agg)
+    }
+
+    const staffOut = (team || []).map((u) => {
+      const agg = activity.get(u.id) || { submitted: 0, approved: 0 }
+      const perf = agg.submitted > 0 ? Math.round((agg.approved / agg.submitted) * 100) : 0
+      return {
+        id: u.id,
+        name: u.full_name || u.email || "Unnamed",
+        email: u.email,
+        phone: u.phone || "",
+        rank: rankById.get(u.rank_id)?.name || "",
+        location: locById.get(u.location_id)?.name || "",
+        joinedDate: u.created_at,
+        status: u.is_active ? "active" : "inactive",
+        requestsSubmitted: agg.submitted,
+        requestsApproved: agg.approved,
+        performanceScore: perf,
+      }
+    })
+
+    const filtered = search
+      ? staffOut.filter(
+          (s) =>
+            s.name.toLowerCase().includes(search) ||
+            s.email.toLowerCase().includes(search) ||
+            (s.rank || "").toLowerCase().includes(search),
         )
-      : mockStaff
+      : staffOut
 
     return NextResponse.json({
-      staff: filteredStaff,
-      total: filteredStaff.length,
+      staff: filtered,
+      total: filtered.length,
     })
   } catch (error) {
     console.error("Error fetching HOD staff:", error)

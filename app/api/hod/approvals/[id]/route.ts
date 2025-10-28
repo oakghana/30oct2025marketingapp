@@ -9,7 +9,7 @@ export async function PATCH(
     const supabase = await createClient()
     const body = await request.json()
     const { action, comments } = body
-    const requestId = params.id
+    const compositeId = params.id // e.g., 'pest:123'
 
     // Get current user
     const {
@@ -20,8 +20,22 @@ export async function PATCH(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // TODO: Implement actual approval logic with database update
-    console.log(`[v0] HOD ${action} request ${requestId}:`, comments)
+    const [type, rawId] = (compositeId || "").split(":")
+    const table =
+      type === "pest" ? "pest_requests" : type === "meeting" ? "meeting_requests" : type === "card" ? "card_requests" : type === "hotel" ? "hotel_requests" : null
+    if (!table || !rawId) {
+      return NextResponse.json({ error: "Invalid request id" }, { status: 400 })
+    }
+
+    const updates: any = {
+      status: action === "approve" ? "approved" : "rejected",
+      approved_by: user.id,
+      approved_at: new Date().toISOString(),
+    }
+    if (comments) updates.approver_comments = comments
+
+    const { error } = await supabase.from(table).update(updates).eq("id", rawId)
+    if (error) throw error
 
     return NextResponse.json({
       success: true,

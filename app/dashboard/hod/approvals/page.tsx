@@ -13,7 +13,7 @@ import { CheckCircle, XCircle, Clock, FileText, Eye, MessageSquare } from "lucid
 import { useToast } from "@/hooks/use-toast"
 
 interface ApprovalRequest {
-  id: number
+  id: string
   type: string
   requestNumber: string
   requestedBy: string
