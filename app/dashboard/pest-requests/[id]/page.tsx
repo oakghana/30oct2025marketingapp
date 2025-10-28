@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ArrowLeft, Edit, MapPin, Calendar, User, FileText, AlertCircle, CheckCircle2 } from "lucide-react"
+import { ArrowLeft, Edit, MapPin, Calendar, User, FileText, AlertCircle, CheckCircle2, Lock, Unlock } from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
@@ -18,6 +18,7 @@ export default function PestRequestDetailPage() {
   const { user } = useAuth()
   const [request, setRequest] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [claiming, setClaiming] = useState(false)
 
   useEffect(() => {
     async function fetchRequest() {
@@ -103,6 +104,87 @@ export default function PestRequestDetailPage() {
   }
 
   const canEdit = user?.role_name === "non-staff" && request.requested_by === user.id
+  
+  // Check if user is marketing and can claim/release
+  const isMarketing = ["marketing-head", "marketing-head-office", "marketing-regional"].includes(user?.role_name || "")
+  const isHeadOffice = ["marketing-head", "marketing-head-office", "admin", "director", "hod"].includes(user?.role_name || "")
+  const canClaim = isMarketing && request.is_from_non_staff && !request.claimed_by
+  const canRelease = isMarketing && request.is_from_non_staff && (request.claimed_by === user?.id || isHeadOffice)
+  const isViewOnly = isHeadOffice && request.claimed_by && request.claimed_by !== user?.id
+
+  const handleClaim = async () => {
+    setClaiming(true)
+    try {
+      const response = await fetch(`/api/pest-requests/${request.id}/claim`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "claim" }),
+      })
+
+      const result = await response.json()
+
+      if (response.ok && result.success) {
+        toast({
+          title: "Request Claimed",
+          description: "You have successfully claimed this request",
+        })
+        // Refresh request data
+        const refreshResponse = await fetch(`/api/pest-requests/${params.id}`)
+        const refreshResult = await refreshResponse.json()
+        if (refreshResult.success) {
+          setRequest(refreshResult.data)
+        }
+      } else {
+        throw new Error(result.error || "Failed to claim request")
+      }
+    } catch (error: any) {
+      console.error("[v0] Error claiming request:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to claim request",
+        variant: "destructive",
+      })
+    } finally {
+      setClaiming(false)
+    }
+  }
+
+  const handleRelease = async () => {
+    setClaiming(true)
+    try {
+      const response = await fetch(`/api/pest-requests/${request.id}/claim`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "release" }),
+      })
+
+      const result = await response.json()
+
+      if (response.ok && result.success) {
+        toast({
+          title: "Request Released",
+          description: "You have successfully released this request",
+        })
+        // Refresh request data
+        const refreshResponse = await fetch(`/api/pest-requests/${params.id}`)
+        const refreshResult = await refreshResponse.json()
+        if (refreshResult.success) {
+          setRequest(refreshResult.data)
+        }
+      } else {
+        throw new Error(result.error || "Failed to release request")
+      }
+    } catch (error: any) {
+      console.error("[v0] Error releasing request:", error)
+      toast({
+        title: "Error",
+        description: error.message || "Failed to release request",
+        variant: "destructive",
+      })
+    } finally {
+      setClaiming(false)
+    }
+  }
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -117,15 +199,46 @@ export default function PestRequestDetailPage() {
             <p className="text-muted-foreground mt-1">Request ID: #{request.id}</p>
           </div>
         </div>
-        {canEdit && request.status?.toLowerCase() === "pending" && (
-          <Link href={`/dashboard/pest-requests/${request.id}/edit`}>
-            <Button>
-              <Edit className="mr-2 h-4 w-4" />
-              Edit Request
+        <div className="flex gap-2">
+          {canEdit && request.status?.toLowerCase() === "pending" && (
+            <Link href={`/dashboard/pest-requests/${request.id}/edit`}>
+              <Button>
+                <Edit className="mr-2 h-4 w-4" />
+                Edit Request
+              </Button>
+            </Link>
+          )}
+          {canClaim && (
+            <Button onClick={handleClaim} disabled={claiming}>
+              <Lock className="mr-2 h-4 w-4" />
+              Claim Request
             </Button>
-          </Link>
-        )}
+          )}
+          {canRelease && (
+            <Button onClick={handleRelease} disabled={claiming} variant="outline">
+              <Unlock className="mr-2 h-4 w-4" />
+              Release Request
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* View-only warning for head office */}
+      {isViewOnly && (
+        <Card className="border-amber-500/50 bg-amber-500/10">
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5" />
+              <div>
+                <p className="font-medium text-amber-900 dark:text-amber-100">View Only Mode</p>
+                <p className="text-sm text-amber-800 dark:text-amber-200 mt-1">
+                  This request has been claimed by another regional marketing officer. You can view but not edit this request.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Status and Priority */}
       <div className="flex gap-4">
@@ -224,8 +337,88 @@ export default function PestRequestDetailPage() {
               </div>
             </>
           )}
+
+          {/* Claimed Status - For non-staff requests */}
+          {request.is_from_non_staff && request.claimed_by_user && (
+            <>
+              <Separator />
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Lock className="h-4 w-4" />
+                  <span>Claimed By</span>
+                </div>
+                <p className="font-medium">{request.claimed_by_user.full_name}</p>
+                {request.claimed_at && (
+                  <p className="text-sm text-muted-foreground">
+                    Claimed on {new Date(request.claimed_at).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
+
+      {/* Non-Staff Request Information */}
+      {request.is_from_non_staff && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Non-Staff Request Details</CardTitle>
+            <CardDescription>Additional information provided by the non-staff requester</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              {request.requester_email && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Requester Email</p>
+                  <p className="font-medium">{request.requester_email}</p>
+                </div>
+              )}
+              {request.custom_location_name && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Facility Name</p>
+                  <p className="font-medium">{request.custom_location_name}</p>
+                </div>
+              )}
+              {request.facility_type && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Facility Type</p>
+                  <p className="font-medium capitalize">{request.facility_type}</p>
+                </div>
+              )}
+              {request.number_of_rooms && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Number of Rooms</p>
+                  <p className="font-medium">{request.number_of_rooms}</p>
+                </div>
+              )}
+              {request.assigned_location && (
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Assigned Regional Office</p>
+                  <p className="font-medium">{request.assigned_location.name}</p>
+                  {request.assigned_location.region && (
+                    <p className="text-sm text-muted-foreground">{request.assigned_location.region}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {(request.gps_latitude || request.gps_longitude) && (
+              <>
+                <Separator />
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">GPS Coordinates</p>
+                  <p className="font-medium">
+                    {request.gps_latitude && `Latitude: ${request.gps_latitude}`}
+                    {request.gps_latitude && request.gps_longitude && " | "}
+                    {request.gps_longitude && `Longitude: ${request.gps_longitude}`}
+                  </p>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Client Information */}
       {request.client && (

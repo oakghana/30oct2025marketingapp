@@ -28,6 +28,7 @@ export function PestControlForm() {
   const [customLocationName, setCustomLocationName] = useState("")
   const [gpsLatitude, setGpsLatitude] = useState("")
   const [gpsLongitude, setGpsLongitude] = useState("")
+  const [assignedLocationId, setAssignedLocationId] = useState("") // Regional location to handle request
 
   const [serviceTypes, setServiceTypes] = useState<Array<{ id: number; service_name: string }>>([])
   const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
@@ -95,12 +96,14 @@ export function PestControlForm() {
         requestData.location_id = Number.parseInt(location)
       } else {
         // For non-staff users, add additional fields
+        requestData.is_from_non_staff = true
         requestData.requester_email = requesterEmail
         requestData.facility_type = facilityType
         requestData.number_of_rooms = numberOfRooms ? Number.parseInt(numberOfRooms) : null
         requestData.custom_location_name = customLocationName
         requestData.gps_latitude = gpsLatitude ? parseFloat(gpsLatitude) : null
         requestData.gps_longitude = gpsLongitude ? parseFloat(gpsLongitude) : null
+        requestData.assigned_location_id = assignedLocationId ? Number.parseInt(assignedLocationId) : null
       }
 
       console.log("[v0] Submitting pest request:", requestData)
@@ -184,6 +187,26 @@ export function PestControlForm() {
               onChange={(e) => setCustomLocationName(e.target.value)}
               required
             />
+          </div>
+        )}
+
+        {/* Assigned Regional Location - Only for non-staff users */}
+        {isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="assigned-location">Nearest QCC Regional Office *</Label>
+            <Select value={assignedLocationId} onValueChange={setAssignedLocationId} disabled={loadingLookups} required>
+              <SelectTrigger id="assigned-location">
+                <SelectValue placeholder={loadingLookups ? "Loading locations..." : "Select nearest office"} />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map((loc) => (
+                  <SelectItem key={loc.id} value={loc.id.toString()}>
+                    {loc.name} {loc.region && `(${loc.region})`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Select the QCC office nearest to your location</p>
           </div>
         )}
 

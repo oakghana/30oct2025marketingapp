@@ -43,23 +43,10 @@ export async function GET(request: Request) {
       }
     }
 
+    // Fetch basic pest requests without FK joins that may not exist yet
     let query = supabase
       .from("pest_requests")
-      .select(
-        `
-        *,
-        client:clients(name, email, phone, address),
-        location:locations(name, region),
-        requested_by_user:user_profiles!pest_requests_requested_by_fkey(full_name, email),
-        assigned_to_user:user_profiles!pest_requests_assigned_to_fkey(full_name, email),
-        requester_email,
-        facility_type,
-        number_of_rooms,
-        custom_location_name,
-        gps_latitude,
-        gps_longitude
-      `,
-      )
+      .select(`*`)
       .order("created_at", { ascending: false })
 
     // Filter by location for regional marketing
@@ -72,17 +59,74 @@ export async function GET(request: Request) {
       query = query.eq("requested_by", userId)
     }
 
-    const { data, error } = await query
+    const { data: requests, error } = await query
 
     if (error) {
       console.error("[v0] Error fetching pest requests:", error)
       return NextResponse.json({ success: false, error: error.message }, { status: 500 })
     }
 
-    console.log("[v0] Successfully fetched", data?.length || 0, "pest requests")
+    // Enrich with related data
+    const enrichedRequests = await Promise.all(
+      (requests || []).map(async (request) => {
+        // Fetch client if client_id exists
+        let client = null
+        if (request.client_id) {
+          const { data: clientData } = await supabase
+            .from("clients")
+            .select("name, email, phone, address")
+            .eq("id", request.client_id)
+            .single()
+          client = clientData
+        }
+
+        // Fetch location if location_id exists
+        let location = null
+        if (request.location_id) {
+          const { data: locationData } = await supabase
+            .from("locations")
+            .select("name, region")
+            .eq("id", request.location_id)
+            .single()
+          location = locationData
+        }
+
+        // Fetch requested_by user
+        let requested_by_user = null
+        if (request.requested_by) {
+          const { data: userData } = await supabase
+            .from("user_profiles")
+            .select("full_name, email")
+            .eq("id", request.requested_by)
+            .single()
+          requested_by_user = userData
+        }
+
+        // Fetch assigned_to user
+        let assigned_to_user = null
+        if (request.assigned_to) {
+          const { data: userData } = await supabase
+            .from("user_profiles")
+            .select("full_name, email")
+            .eq("id", request.assigned_to)
+            .single()
+          assigned_to_user = userData
+        }
+
+        return {
+          ...request,
+          client,
+          location,
+          requested_by_user,
+          assigned_to_user,
+        }
+      })
+    )
+
+    console.log("[v0] Successfully fetched", enrichedRequests?.length || 0, "pest requests")
 
     const requestsWithEstimates = await Promise.all(
-      (data || []).map(async (request) => {
+      (enrichedRequests || []).map(async (request) => {
         const { data: estimates } = await supabase
           .from("pest_control_estimates")
           .select("id, estimate_number, status, total_amount")
@@ -127,6 +171,7 @@ export async function POST(request: Request) {
       priority: body.priority,
       status: body.status || "pending",
       assigned_to: body.assigned_to || null,
+      is_from_non_staff: body.is_from_non_staff || false,
     }
 
     // Add non-staff user fields if provided
@@ -147,6 +192,9 @@ export async function POST(request: Request) {
     }
     if (body.gps_longitude !== undefined && body.gps_longitude !== null) {
       requestData.gps_longitude = body.gps_longitude
+    }
+    if (body.assigned_location_id) {
+      requestData.assigned_location_id = body.assigned_location_id
     }
 
     const { data, error } = await supabase.from("pest_requests").insert(requestData).select().single()
