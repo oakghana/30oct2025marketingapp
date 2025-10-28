@@ -1,30 +1,255 @@
 "use client"
 
-import { useParams, useRouter } from "next/navigation"
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { mockInvoices } from "@/lib/mock-data"
-import { ArrowLeft, Download, Edit, Printer } from "lucide-react"
-import { generateInvoicePDF } from "@/lib/invoice-pdf"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
+import { 
+  ArrowLeft, 
+  Download, 
+  Mail, 
+  Edit, 
+  CreditCard,
+  Building2,
+  Calendar,
+  FileText,
+  MapPin,
+  User,
+  Phone,
+  AtSign
+} from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import Image from "next/image"
 
-export default function ViewInvoicePage() {
-  const params = useParams()
+interface InvoiceLineItem {
+  id: string
+  chemical_name: string
+  quantity: number
+  unit_rate: number
+  total: number
+}
+
+interface Invoice {
+  id: string
+  invoice_number: string
+  invoice_date: string
+  due_date: string
+  status: string
+  subtotal: number
+  discount_percentage: number
+  discount_amount: number
+  commission_percentage: number
+  commission_amount: number
+  total_amount: number
+  notes: string | null
+  client: {
+    name: string
+    email: string
+    phone: string
+    address: string
+  }
+  estimate: {
+    estimate_number: string
+    jcr_number: string
+  }
+  location: {
+    name: string
+    region: string
+  }
+  prepared_by_user: {
+    full_name: string
+  }
+  line_items?: InvoiceLineItem[]
+}
+
+export default function InvoiceViewPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const { toast } = useToast()
-  const invoiceId = params.id as string
+  const [invoice, setInvoice] = useState<Invoice | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [resolvedParams, setResolvedParams] = useState<{ id: string } | null>(null)
 
-  const invoice = mockInvoices.find((inv) => inv.id === invoiceId)
+  useEffect(() => {
+    params.then(setResolvedParams)
+  }, [params])
+
+  useEffect(() => {
+    if (resolvedParams) {
+      fetchInvoice()
+    }
+  }, [resolvedParams])
+
+  const fetchInvoice = async () => {
+    if (!resolvedParams) return
+
+    try {
+      setLoading(true)
+      const response = await fetch(`/api/invoices/${resolvedParams.id}`)
+      
+      if (!response.ok) {
+        throw new Error("Failed to fetch invoice")
+      }
+
+      const data = await response.json()
+      setInvoice(data.invoice)
+    } catch (error) {
+      console.error("Error fetching invoice:", error)
+      toast({
+        title: "Error",
+        description: "Failed to load invoice details",
+        variant: "destructive",
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGeneratePDF = async () => {
+    if (!invoice) return
+
+    try {
+      setActionLoading("pdf")
+      const response = await fetch(`/api/invoices/${invoice.id}/pdf`, {
+        method: "POST",
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to generate PDF")
+      }
+
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${invoice.invoice_number}.pdf`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(url)
+
+      toast({
+        title: "Success",
+        description: "PDF generated successfully",
+      })
+    } catch (error) {
+      console.error("Error generating PDF:", error)
+      toast({
+        title: "Error",
+        description: "Failed to generate PDF",
+        variant: "destructive",
+      })
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleEmailInvoice = async () => {
+    if (!invoice) return
+
+    try {
+      setActionLoading("email")
+      const response = await fetch(`/api/invoices/${invoice.id}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: invoice.client.email }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to send email")
+      }
+
+      toast({
+        title: "Success",
+        description: `Invoice emailed to ${invoice.client.email}`,
+      })
+
+      // Refresh invoice to get updated status
+      fetchInvoice()
+    } catch (error) {
+      console.error("Error sending email:", error)
+      toast({
+        title: "Error",
+        description: "Failed to send email",
+        variant: "destructive",
+      })
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const getStatusBadge = (status: string) => {
+    const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+      draft: { label: "Draft", variant: "secondary" },
+      sent: { label: "Sent", variant: "default" },
+      paid: { label: "Paid", variant: "outline" },
+      partially_paid: { label: "Partially Paid", variant: "outline" },
+      overdue: { label: "Overdue", variant: "destructive" },
+    }
+
+    const config = statusConfig[status] || statusConfig.draft
+    return <Badge variant={config.variant}>{config.label}</Badge>
+  }
+
+  const formatCurrency = (amount: number) => {
+    return new Intl.NumberFormat("en-GH", {
+      style: "currency",
+      currency: "GHS",
+    }).format(amount)
+  }
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    })
+  }
+
+  // Calculate tax breakdown
+  const calculateTaxes = () => {
+    if (!invoice) return null
+
+    const afterDiscount = invoice.subtotal - invoice.discount_amount
+    const taxExclusive = afterDiscount
+    const nhil = taxExclusive * 0.025 // 2.5%
+    const getfund = taxExclusive * 0.025 // 2.5%
+    const covid = taxExclusive * 0.01 // 1%
+    const sumABCD = taxExclusive + nhil + getfund + covid
+    const vat = sumABCD * 0.15 // 15%
+    const totalInclusive = sumABCD + vat
+
+    return {
+      afterDiscount,
+      taxExclusive,
+      nhil,
+      getfund,
+      covid,
+      sumABCD,
+      vat,
+      totalInclusive,
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="container mx-auto py-8">
+        <div className="flex items-center justify-center h-64">
+          <div className="text-lg">Loading invoice...</div>
+        </div>
+      </div>
+    )
+  }
 
   if (!invoice) {
     return (
-      <div className="p-6">
+      <div className="container mx-auto py-8">
         <Card>
           <CardContent className="p-12 text-center">
             <h2 className="text-2xl font-semibold text-gray-700 mb-4">Invoice Not Found</h2>
             <p className="text-gray-600 mb-6">The invoice you're looking for doesn't exist.</p>
-            <Button onClick={() => router.push("/dashboard/invoices/all")}>
+            <Button onClick={() => router.back()}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back to Invoices
             </Button>
@@ -34,181 +259,320 @@ export default function ViewInvoicePage() {
     )
   }
 
-  const handlePrint = () => {
-    generateInvoicePDF(invoice)
-    toast({ title: "Generating PDF", description: "Your invoice PDF is being generated" })
-  }
-
-  const subtotalAfterDiscount = invoice.subtotal - (invoice.subtotal * invoice.discount) / 100
-  const nhil = subtotalAfterDiscount * 0.025
-  const getfl = subtotalAfterDiscount * 0.025
-  const covid = subtotalAfterDiscount * 0.01
-  const vat = subtotalAfterDiscount * 0.15
+  const taxes = calculateTaxes()
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Action Bar */}
-      <div className="flex items-center justify-between">
-        <Button variant="outline" onClick={() => router.push("/dashboard/invoices/all")}>
+    <div className="container mx-auto py-8 px-4 max-w-5xl">
+      {/* Header Actions */}
+      <div className="flex items-center justify-between mb-6">
+        <Button variant="ghost" onClick={() => router.back()}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Invoices
         </Button>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => router.push(`/dashboard/invoices/${invoiceId}/edit`)}>
-            <Edit className="mr-2 h-4 w-4" />
-            Edit Invoice
+        <div className="flex items-center gap-2">
+          {invoice.status === "draft" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push(`/dashboard/invoices/${invoice.id}/edit`)}
+            >
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => router.push(`/dashboard/payments/new?invoiceId=${invoice.id}`)}
+          >
+            <CreditCard className="mr-2 h-4 w-4" />
+            Make Payment
           </Button>
-          <Button variant="outline" onClick={handlePrint}>
-            <Printer className="mr-2 h-4 w-4" />
-            Print
-          </Button>
-          <Button onClick={handlePrint}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleGeneratePDF}
+            disabled={actionLoading === "pdf"}
+          >
             <Download className="mr-2 h-4 w-4" />
-            Download PDF
+            {actionLoading === "pdf" ? "Generating..." : "Download PDF"}
+          </Button>
+          <Button
+            variant="default"
+            size="sm"
+            onClick={handleEmailInvoice}
+            disabled={actionLoading === "email"}
+          >
+            <Mail className="mr-2 h-4 w-4" />
+            {actionLoading === "email" ? "Sending..." : "Email to Client"}
           </Button>
         </div>
       </div>
 
-      {/* Invoice Preview */}
-      <Card className="max-w-4xl mx-auto">
-        <CardContent className="p-12">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="flex justify-center mb-4">
-              <Image src="/images/qcc-logo.png" alt="QCC Logo" width={80} height={80} className="rounded-full" />
-            </div>
-            <h1 className="text-xl font-bold">QUALITY CONTROL COMPANY LIMITED</h1>
-            <h2 className="text-xl font-bold">(COCOBOD)</h2>
-            <p className="text-sm mt-2">P.O BOX M54</p>
-            <p className="text-sm">ACCRA</p>
-            <p className="text-sm">www.qccgh.com/info@qccgh.com/GA-105-8378/+233-571-461-114</p>
-          </div>
-
-          <h3 className="text-2xl font-bold text-center mb-6 underline">INVOICE</h3>
-
-          {/* Customer Info */}
-          <div className="mb-6">
-            <p className="font-bold">CUSTOMER : {invoice.clientName}</p>
-          </div>
-
-          {/* Invoice Details */}
-          <div className="grid grid-cols-2 gap-6 mb-6 text-sm">
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span className="font-semibold">Invoice Number</span>
-                <span>{invoice.invoiceNumber}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold">Invoice Date</span>
-                <span>{invoice.date}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold">Customer Number</span>
-                <span>{invoice.customerNumber || ""}</span>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span className="font-semibold">Terms of Payment</span>
-                <span>{invoice.termsOfPayment || "Cheque"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold">Sales Person</span>
-                <span>{invoice.createdBy}</span>
-              </div>
+      {/* Company Header Card */}
+      <Card className="mb-6 border-2">
+        <CardContent className="pt-6">
+          <div className="text-center space-y-2">
+            <h1 className="text-2xl font-bold">QUALITY CONTROL COMPANY LIMITED</h1>
+            <h2 className="text-xl font-semibold">(COCOBOD)</h2>
+            <div className="text-sm text-muted-foreground">
+              <p>P.O BOX M54, ACCRA</p>
+              <p>www.qccgh.com | info@qccgh.com | GA-105-8378 | +233-571-461-114</p>
             </div>
           </div>
+          <Separator className="my-4" />
+          <div className="text-center">
+            <h3 className="text-3xl font-bold border-b-2 border-black inline-block pb-1">
+              INVOICE
+            </h3>
+          </div>
+        </CardContent>
+      </Card>
 
-          {/* Line Items Table */}
-          <table className="w-full border-collapse mb-6 text-sm">
-            <thead>
-              <tr className="border-t border-b border-black">
-                <th className="text-left py-2 px-2 border-r border-black">JCR No.</th>
-                <th className="text-left py-2 px-2 border-r border-black">Description/Comments</th>
-                <th className="text-right py-2 px-2 border-r border-black">Application Rate</th>
-                <th className="text-right py-2 px-2 border-r border-black">Rate Per Unit</th>
-                <th className="text-right py-2 px-2">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoice.lineItems.map((item, index) => (
-                <tr key={index} className="border-b border-black">
-                  <td className="py-2 px-2 border-r border-black">{invoice.jcrNumber}</td>
-                  <td className="py-2 px-2 border-r border-black">{item.description}</td>
-                  <td className="text-right py-2 px-2 border-r border-black">{item.quantity}</td>
-                  <td className="text-right py-2 px-2 border-r border-black">{item.unitPrice.toFixed(2)}</td>
-                  <td className="text-right py-2 px-2">{item.total.toFixed(2)}</td>
+      {/* Invoice Details Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        {/* Invoice Information */}
+        <Card>
+          <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50">
+            <CardTitle className="text-lg flex items-center">
+              <FileText className="mr-2 h-5 w-5" />
+              Invoice Details
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-6 space-y-3">
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Invoice Number:</span>
+              <span className="font-semibold">{invoice.invoice_number}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">JCR Number:</span>
+              <span className="font-medium">{invoice.estimate.jcr_number}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Estimate Number:</span>
+              <span className="font-medium">{invoice.estimate.estimate_number}</span>
+            </div>
+            <Separator />
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground flex items-center">
+                <Calendar className="mr-1 h-4 w-4" />
+                Invoice Date:
+              </span>
+              <span className="font-medium">{formatDate(invoice.invoice_date)}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground flex items-center">
+                <Calendar className="mr-1 h-4 w-4" />
+                Due Date:
+              </span>
+              <span className="font-medium">{formatDate(invoice.due_date)}</span>
+            </div>
+            <Separator />
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Status:</span>
+              {getStatusBadge(invoice.status)}
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground flex items-center">
+                <User className="mr-1 h-4 w-4" />
+                Prepared By:
+              </span>
+              <span className="font-medium">{invoice.prepared_by_user.full_name}</span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Client Information */}
+        <Card>
+          <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50">
+            <CardTitle className="text-lg flex items-center">
+              <Building2 className="mr-2 h-5 w-5" />
+              Client Information
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-6 space-y-3">
+            <div>
+              <span className="text-sm text-muted-foreground">Client Name:</span>
+              <p className="font-semibold text-lg">{invoice.client.name}</p>
+            </div>
+            <Separator />
+            <div className="flex items-start gap-2">
+              <AtSign className="h-4 w-4 mt-1 text-muted-foreground" />
+              <div className="flex-1">
+                <span className="text-sm text-muted-foreground">Email:</span>
+                <p className="font-medium">{invoice.client.email}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Phone className="h-4 w-4 mt-1 text-muted-foreground" />
+              <div className="flex-1">
+                <span className="text-sm text-muted-foreground">Phone:</span>
+                <p className="font-medium">{invoice.client.phone}</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <MapPin className="h-4 w-4 mt-1 text-muted-foreground" />
+              <div className="flex-1">
+                <span className="text-sm text-muted-foreground">Address:</span>
+                <p className="font-medium">{invoice.client.address}</p>
+              </div>
+            </div>
+            <Separator />
+            <div className="flex items-start gap-2">
+              <MapPin className="h-4 w-4 mt-1 text-muted-foreground" />
+              <div className="flex-1">
+                <span className="text-sm text-muted-foreground">Location:</span>
+                <p className="font-medium">{invoice.location.name}</p>
+                <p className="text-sm text-muted-foreground">{invoice.location.region}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Line Items Table */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Invoice Items</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="border rounded-lg overflow-hidden">
+            <table className="w-full">
+              <thead className="bg-muted">
+                <tr>
+                  <th className="text-left p-3 font-semibold border-b">#</th>
+                  <th className="text-left p-3 font-semibold border-b">Chemical Name</th>
+                  <th className="text-right p-3 font-semibold border-b">Quantity</th>
+                  <th className="text-right p-3 font-semibold border-b">Unit Rate</th>
+                  <th className="text-right p-3 font-semibold border-b">Total</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <p className="text-sm mb-4">Comments: {invoice.comments || "14 days credit"}</p>
-
-          {/* Totals */}
-          <div className="flex justify-end mb-8">
-            <div className="w-1/2 space-y-2 text-sm">
-              <div className="flex justify-between py-1">
-                <span>TOTAL</span>
-                <span>{invoice.subtotal.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>DISCOUNT ({invoice.discount}%)</span>
-                <span>{((invoice.subtotal * invoice.discount) / 100).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-gray-300">
-                <span></span>
-                <span>{subtotalAfterDiscount.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>(A) TAX EXCLUSIVE TOTAL</span>
-                <span>{nhil.toFixed(5)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>(B) NHIL (2.5%)</span>
-                <span>{nhil.toFixed(5)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>(C) GETFL (2.5%)</span>
-                <span>{getfl.toFixed(5)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>(D) COVID-19 (1%)</span>
-                <span>{covid.toFixed(3)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>(A+B+C+D)</span>
-                <span>{(nhil + nhil + getfl + covid).toFixed(5)}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span>VAT (15%)</span>
-                <span>{vat.toFixed(5)}</span>
-              </div>
-              <div className="flex justify-between py-2 border-t-2 border-black font-bold text-base">
-                <span>TOTAL TAX INCLUSIVE</span>
-                <span>{invoice.totalAmount.toFixed(2)}</span>
-              </div>
-            </div>
+              </thead>
+              <tbody>
+                {invoice.line_items && invoice.line_items.length > 0 ? (
+                  invoice.line_items.map((item, index) => (
+                    <tr key={item.id} className="border-b last:border-b-0">
+                      <td className="p-3">{index + 1}</td>
+                      <td className="p-3 font-medium">{item.chemical_name}</td>
+                      <td className="p-3 text-right">{item.quantity.toFixed(2)}</td>
+                      <td className="p-3 text-right">{formatCurrency(item.unit_rate)}</td>
+                      <td className="p-3 text-right font-semibold">{formatCurrency(item.total)}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="p-6 text-center text-muted-foreground">
+                      No line items found
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
+        </CardContent>
+      </Card>
 
-          {/* Signatures */}
-          <div className="grid grid-cols-2 gap-12 mb-8">
-            <div>
-              <p className="text-sm">CHECKED BY: ........................</p>
+      {/* Calculations Card */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Invoice Calculations</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {/* Subtotal and Discounts */}
+            <div className="flex justify-between items-center pb-3 border-b">
+              <span className="font-medium">Subtotal:</span>
+              <span className="font-semibold text-lg">{formatCurrency(invoice.subtotal)}</span>
             </div>
-            <div>
-              <p className="text-sm">APPROVED BY: ........................</p>
-            </div>
+
+            {invoice.discount_percentage > 0 && (
+              <div className="flex justify-between items-center text-red-600">
+                <span>Discount ({invoice.discount_percentage}%):</span>
+                <span>- {formatCurrency(invoice.discount_amount)}</span>
+              </div>
+            )}
+
+            {invoice.commission_percentage > 0 && (
+              <div className="flex justify-between items-center text-orange-600">
+                <span>Commission ({invoice.commission_percentage}%):</span>
+                <span>- {formatCurrency(invoice.commission_amount)}</span>
+              </div>
+            )}
+
+            {taxes && (
+              <>
+                <div className="flex justify-between items-center pt-3 border-t">
+                  <span>After Discount:</span>
+                  <span className="font-medium">{formatCurrency(taxes.afterDiscount)}</span>
+                </div>
+
+                <Separator className="my-4" />
+                <div className="space-y-2 bg-muted p-4 rounded-lg">
+                  <h4 className="font-semibold mb-3">Tax Breakdown</h4>
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm">Tax Exclusive Total (A):</span>
+                    <span className="font-medium">{formatCurrency(taxes.taxExclusive)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm">NHIL 2.5% (B):</span>
+                    <span className="font-medium">{formatCurrency(taxes.nhil)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm">GETFUND 2.5% (C):</span>
+                    <span className="font-medium">{formatCurrency(taxes.getfund)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm">COVID-19 Levy 1% (D):</span>
+                    <span className="font-medium">{formatCurrency(taxes.covid)}</span>
+                  </div>
+                  
+                  <Separator className="my-2" />
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-semibold">Sum (A+B+C+D):</span>
+                    <span className="font-semibold">{formatCurrency(taxes.sumABCD)}</span>
+                  </div>
+                  
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm">VAT 15%:</span>
+                    <span className="font-medium">{formatCurrency(taxes.vat)}</span>
+                  </div>
+                </div>
+
+                <Separator className="my-4" />
+
+                <div className="flex justify-between items-center pt-3 bg-primary/10 p-4 rounded-lg">
+                  <span className="text-lg font-bold">Total Tax Inclusive:</span>
+                  <span className="text-2xl font-bold text-primary">
+                    {formatCurrency(taxes.totalInclusive)}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
+        </CardContent>
+      </Card>
 
-          {/* Footer */}
-          <p className="text-center text-sm italic mb-4">
+      {/* Notes */}
+      {invoice.notes && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Notes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground whitespace-pre-wrap">{invoice.notes}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Footer */}
+      <Card>
+        <CardContent className="pt-6">
+          <p className="text-center text-sm text-muted-foreground italic">
             Please, in all payments, quote the Invoice Number above as your reference.
-          </p>
-
-          <p className="text-right text-xs text-gray-600">
-            {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} /{" "}
-            {new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
           </p>
         </CardContent>
       </Card>
