@@ -557,7 +557,6 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               <h2 className="text-lg font-semibold text-foreground">
                 {navItems.find((item) => pathname.startsWith(item.href))?.label || "Dashboard"}
               </h2>
-              <p className="text-xs text-muted-foreground">{user.department_name || user.role_display_name}</p>
             </div>
           </div>
 
