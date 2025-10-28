@@ -46,18 +46,23 @@ export async function createUserWithAuth(userData: {
     console.log("[v0] Auth user created:", authData.user.id)
 
     let roleId = null
+    let roleName = null
     if (userData.workflowRole) {
+      // workflowRole comes in as an ID string, so convert it to number
+      roleId = Number.parseInt(userData.workflowRole)
+      
+      // Also fetch the role name to determine user_type
       const { data: roleData, error: roleError } = await supabase
         .from("roles")
-        .select("id")
-        .eq("name", userData.workflowRole)
+        .select("name")
+        .eq("id", roleId)
         .single()
 
       if (roleError) {
         console.error("[v0] Role lookup error:", roleError)
       } else {
-        roleId = roleData?.id
-        console.log("[v0] Found role_id:", roleId, "for role:", userData.workflowRole)
+        roleName = roleData?.name
+        console.log("[v0] Found role_id:", roleId, "role name:", roleName)
       }
     }
 
@@ -99,7 +104,8 @@ export async function createUserWithAuth(userData: {
       full_name: `${userData.firstName} ${userData.lastName}`, // Combine first and last name
       phone: userData.phoneNumber || null,
       staff_number: userData.employeeId || null,
-      user_type: userData.userType || "staff", // Default to staff if not provided
+      // Determine user_type: if we have the role name, use it; otherwise use userData.userType; default to 'staff'
+      user_type: roleName === "non-staff" ? "non-staff" : (userData.userType || "staff"),
       role_id: roleId,
       location_id: locationId,
       department_id: departmentId,
