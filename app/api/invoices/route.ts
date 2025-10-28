@@ -38,7 +38,7 @@ export async function GET() {
       .select(`
         *,
         client:clients(name, email, phone),
-        location:locations!invoices_location_id_fkey(name, region, type),
+        location:locations(name, region, type),
         prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email)
       `)
       .order("created_at", { ascending: false})
