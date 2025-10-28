@@ -18,7 +18,7 @@ export async function GET() {
     // Get user profile with role and location
     const { data: userProfile } = await supabase
       .from("user_profiles")
-      .select("id, location_id, role_id, roles(name), locations(type)")
+      .select("id, location_id, role_id, roles!inner(name), locations!inner(type)")
       .eq("id", authUser.id)
       .single()
 
@@ -26,10 +26,13 @@ export async function GET() {
       return NextResponse.json({ error: "User profile not found" }, { status: 404 })
     }
 
-    const isRegionalAccount = userProfile.roles?.name === "regional-account"
+    const roleName = (userProfile.roles as any)?.name || ""
+    const locationType = (userProfile.locations as any)?.type || ""
+    
+    const isRegionalAccount = roleName === "regional-account"
     const isHeadOffice =
-      userProfile.locations?.type === "head_office" ||
-      ["accounts", "admin", "director"].includes(userProfile.roles?.name || "")
+      locationType === "head_office" ||
+      ["accounts", "admin", "director"].includes(roleName)
     const userLocationId = userProfile.location_id
 
     // Build location filter for invoices/payments based on user role

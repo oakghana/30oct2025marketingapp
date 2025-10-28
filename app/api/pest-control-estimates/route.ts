@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Profile not found" }, { status: 404 })
     }
 
-    const roleName = userProfile.roles?.name || ""
+    const roleName = (userProfile.roles as any)?.name || ""
     const userLocationId = userProfile.location_id
     
     // Head office accounts can see all locations

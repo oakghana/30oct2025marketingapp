@@ -28,13 +28,13 @@ export async function GET() {
     if (authUser) {
       const { data: userProfile } = await supabase
         .from("user_profiles")
-        .select("id, location_id, roles(name), locations(type)")
+        .select("id, location_id, roles!inner(name), locations!inner(type)")
         .eq("id", authUser.id)
         .single()
 
       if (userProfile) {
-        const roleName = userProfile.roles?.name || ""
-        const locationType = userProfile.locations?.type || ""
+        const roleName = (userProfile.roles as any)?.name || ""
+        const locationType = (userProfile.locations as any)?.type || ""
         const userLocationId = userProfile.location_id
 
         // Head office marketing roles see all locations
@@ -52,7 +52,9 @@ export async function GET() {
       }
     }
 
-    const { data, error } = await query {
+    const { data, error } = await query
+
+    if (error) {
       console.error("Error fetching meeting requests:", error)
       return NextResponse.json({ error: error.message }, { status: 500 })
     }

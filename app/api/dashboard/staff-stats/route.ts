@@ -17,7 +17,7 @@ export async function GET() {
     // Get user profile with location
     const { data: userProfile } = await supabase
       .from("user_profiles")
-      .select("id, location_id, roles(name), locations(type)")
+      .select("id, location_id, roles!inner(name), locations!inner(type)")
       .eq("id", authUser.id)
       .single()
 
@@ -25,9 +25,12 @@ export async function GET() {
       return NextResponse.json({ error: "User profile not found" }, { status: 404 })
     }
 
-    const isRegionalMarketing = userProfile.roles?.name === "regional-marketing"
+    const roleName = (userProfile.roles as any)?.name || ""
+    const locationType = (userProfile.locations as any)?.type || ""
+    
+    const isRegionalMarketing = roleName === "regional-marketing"
     const isHeadOffice =
-      userProfile.locations?.type === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director"].includes(userProfile.roles?.name || "")
+      locationType === "head_office" || ["marketing-head", "marketing-head-office", "admin", "director"].includes(roleName)
     const userLocationId = userProfile.location_id
 
     // Build query with location filter for regional marketing

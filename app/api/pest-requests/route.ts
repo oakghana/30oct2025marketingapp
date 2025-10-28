@@ -23,14 +23,14 @@ export async function GET(request: Request) {
     if (authUser) {
       const { data: userProfile } = await supabase
         .from("user_profiles")
-        .select("id, location_id, role_id, roles(name), locations(type)")
+        .select("id, location_id, role_id, roles!inner(name), locations!inner(type)")
         .eq("id", authUser.id)
         .single()
 
       if (userProfile) {
         userLocationId = userProfile.location_id
-        const roleName = userProfile.roles?.name || ""
-        const locationType = userProfile.locations?.type || ""
+        const roleName = (userProfile.roles as any)?.name || ""
+        const locationType = (userProfile.locations as any)?.type || ""
         
         // Head office marketing roles see all locations
         const isHeadOfficeMarketing = ["marketing-head", "marketing-head-office"].includes(roleName)
