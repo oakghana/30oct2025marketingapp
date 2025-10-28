@@ -37,8 +37,7 @@ export async function GET() {
       .from("invoices")
       .select(`
         *,
-        client:clients(name, email, phone),
-        prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email)
+        client:clients(name, email, phone)
       `)
       .order("created_at", { ascending: false})
 
@@ -57,13 +56,18 @@ export async function GET() {
     // Fetch all locations to enrich invoice data
     const { data: locations } = await supabase.from("locations").select("id, name, region, type")
     
-    // Create a location map for quick lookup
-    const locationMap = new Map(locations?.map(loc => [loc.id, loc]) || [])
+    // Fetch all user profiles to enrich invoice data
+    const { data: users } = await supabase.from("user_profiles").select("id, full_name, email")
     
-    // Enrich invoices with location data
+    // Create maps for quick lookup
+    const locationMap = new Map(locations?.map(loc => [loc.id, loc]) || [])
+    const userMap = new Map(users?.map(user => [user.id, user]) || [])
+    
+    // Enrich invoices with location and user data
     const enrichedInvoices = invoices?.map(invoice => ({
       ...invoice,
-      location: invoice.location_id ? locationMap.get(invoice.location_id) : null
+      location: invoice.location_id ? locationMap.get(invoice.location_id) : null,
+      prepared_by_user: invoice.prepared_by ? userMap.get(invoice.prepared_by) : null
     }))
 
     return NextResponse.json({ success: true, invoices: enrichedInvoices || [] })
