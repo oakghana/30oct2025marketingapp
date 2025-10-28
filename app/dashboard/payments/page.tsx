@@ -72,33 +72,59 @@ export default function PaymentsPage() {
     return <Badge variant={variants[status] || "outline"}>{status.toUpperCase()}</Badge>
   }
 
-  const handleAction = (action: string, item: any) => {
+  const handleAction = async (action: string, item: any) => {
     switch (action) {
       case "view":
         router.push(`/dashboard/payments/${item.id}`)
         break
-      case "receipt":
-        generatePDF({
-          title: "Payment Receipt",
-          subtitle: `Reference: ${item.reference}`,
-          date: new Date().toLocaleDateString(),
-          data: [item],
-          columns: [
-            { key: "reference", label: "Reference" },
-            { key: "invoiceNumber", label: "Invoice No." },
-            { key: "clientName", label: "Client" },
-            { key: "amount", label: "Amount" },
-            { key: "method", label: "Payment Method" },
-            { key: "date", label: "Payment Date" },
-            { key: "status", label: "Status" },
-          ],
-          summary: {
-            "Amount Paid": `GHS ${item.amount.toLocaleString()}`,
-            "Payment Method": item.method,
-            Status: item.status.toUpperCase(),
-          },
-        })
-        toast({ title: "Generating Receipt", description: "Your payment receipt is being generated" })
+      case "pdf":
+        try {
+          const response = await fetch(`/api/payments/${item.id}/pdf`, {
+            method: "POST",
+          })
+
+          if (!response.ok) {
+            throw new Error("Failed to generate PDF")
+          }
+
+          const blob = await response.blob()
+          const url = window.URL.createObjectURL(blob)
+          const a = document.createElement("a")
+          a.href = url
+          a.download = `payment-${item.reference}.pdf`
+          document.body.appendChild(a)
+          a.click()
+          document.body.removeChild(a)
+          window.URL.revokeObjectURL(url)
+
+          toast({
+            title: "Success",
+            description: "Payment PDF generated successfully",
+          })
+        } catch (error) {
+          console.error("Error generating PDF:", error)
+          toast({
+            title: "Error",
+            description: "Failed to generate PDF",
+            variant: "destructive",
+          })
+        }
+        break
+      case "email":
+        try {
+          // TODO: Implement email API
+          toast({
+            title: "Feature Coming Soon",
+            description: "Email functionality will be available soon",
+          })
+        } catch (error) {
+          console.error("Error sending email:", error)
+          toast({
+            title: "Error",
+            description: "Failed to send email",
+            variant: "destructive",
+          })
+        }
         break
       case "invoice":
         if (item.invoiceId) {
@@ -110,9 +136,6 @@ export default function PaymentsPage() {
             variant: "destructive",
           })
         }
-        break
-      case "refund":
-        router.push(`/dashboard/payments/${item.id}/refund`)
         break
     }
   }
@@ -150,9 +173,9 @@ export default function PaymentsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="view">View Details</SelectItem>
-            <SelectItem value="receipt">Download Receipt</SelectItem>
+            <SelectItem value="pdf">Download PDF</SelectItem>
+            <SelectItem value="email">Email to Client</SelectItem>
             <SelectItem value="invoice">View Invoice</SelectItem>
-            <SelectItem value="refund">Process Refund</SelectItem>
           </SelectContent>
         </Select>
       ),
