@@ -13,20 +13,7 @@ DECLARE
 BEGIN
   -- Get the data type of invoices.id column
   SELECT data_type INTO invoice_id_type
-  FROM information_schema.columns
-  WHERE table_name = 'invoices' AND column_name = 'id';
-  
-  -- Create payment_reminders table with matching invoice_id type
-  IF invoice_id_type = 'uuid' THEN
-    -- Invoice ID is UUID
-    CREATE TABLE payment_reminders (
-      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-      invoice_id UUID NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
-      reminder_type VARCHAR(50) NOT NULL,
-      scheduled_for TIMESTAMP WITH TIME ZONE NOT NULL,
-      sent_at TIMESTAMP WITH TIME ZONE,
-      sent_by UUID REFERENCES user_profiles(id),
-      method VARCHAR(20) NOT NULL DEFAULT 'email',
+  FROM information_schema.colu ULL DEFAULT 'email',
       status VARCHAR(20) DEFAULT 'pending',
       notes TEXT,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),

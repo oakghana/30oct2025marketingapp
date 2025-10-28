@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { getSupabaseAdminClient } from "@/lib/supabase/server"
 
-export async function GET(request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const supabase = getSupabaseAdminClient()
     const { data, error } = await supabase
       .from("invoices")
@@ -13,7 +14,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
         created_by_user:user_profiles(full_name, email),
         invoice_line_items(*)
       `)
-      .eq("id", params.id)
+      .eq("id", id)
       .single()
 
     if (error) {
@@ -28,12 +29,13 @@ export async function GET(request: Request, { params }: { params: { id: string }
   }
 }
 
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const body = await request.json()
     const supabase = getSupabaseAdminClient()
 
-    const { data, error } = await supabase.from("invoices").update(body).eq("id", params.id).select().single()
+    const { data, error } = await supabase.from("invoices").update(body).eq("id", id).select().single()
 
     if (error) {
       console.error("[v0] Error updating invoice:", error)
@@ -47,11 +49,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 }
 
-export async function DELETE(request: Request, { params }: { params: { id: string } }) {
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const supabase = getSupabaseAdminClient()
 
-    const { error } = await supabase.from("invoices").delete().eq("id", params.id)
+    const { error } = await supabase.from("invoices").delete().eq("id", id)
 
     if (error) {
       console.error("[v0] Error deleting invoice:", error)

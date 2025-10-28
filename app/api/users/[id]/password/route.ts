@@ -1,14 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseAdminClient } from "@/lib/supabase/server"
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = params
+    const { id } = await params
     const { password } = await request.json()
 
     if (!password || password.length < 6) {
       return NextResponse.json({ error: "Password must be at least 6 characters long" }, { status: 400 })
     }
+
+    console.log("[v0] Updating password for user:", id)
 
     const supabase = getSupabaseAdminClient()
 

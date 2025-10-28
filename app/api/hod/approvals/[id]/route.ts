@@ -3,13 +3,13 @@ import { createClient } from "@/lib/supabase/server"
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id: compositeId } = await params // e.g., 'pest:123'
     const supabase = await createClient()
     const body = await request.json()
     const { action, comments } = body
-    const compositeId = params.id // e.g., 'pest:123'
 
     // Get current user
     const {
