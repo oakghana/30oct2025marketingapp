@@ -294,7 +294,7 @@ const getRoleTheme = (role: string) => {
 }
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading, signOut } = useAuth()
+  const { user, loading, initialLoadComplete, signOut } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -302,10 +302,12 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
   useEffect(() => {
-    if (!loading && !user) {
+    // Only redirect if initial load is complete AND user is not authenticated
+    // This prevents redirect during the initial session check
+    if (initialLoadComplete && !loading && !user) {
       router.push("/")
     }
-  }, [user, loading, router])
+  }, [user, loading, initialLoadComplete, router])
 
   useEffect(() => {
     if (user) {

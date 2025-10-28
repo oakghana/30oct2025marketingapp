@@ -28,6 +28,7 @@ interface UserProfile {
 interface AuthContextType {
   user: UserProfile | null
   loading: boolean
+  initialLoadComplete: boolean
   signOut: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -35,6 +36,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  initialLoadComplete: false,
   signOut: async () => {},
   refreshUser: async () => {},
 })
@@ -47,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const { toast } = useToast()
   const fetchAttempted = useRef(false)
+  const initialLoadComplete = useRef(false)
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -139,6 +142,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         console.error("[v0] Session error:", error.message)
         setLoading(false)
+        initialLoadComplete.current = true
         return
       }
 
@@ -146,9 +150,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchUserProfile(session.user.id).then((profile) => {
           setUser(profile)
           setLoading(false)
+          initialLoadComplete.current = true
         })
       } else {
         setLoading(false)
+        initialLoadComplete.current = true
       }
     })
 
@@ -174,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push("/")
   }
 
-  return <AuthContext.Provider value={{ user, loading, signOut, refreshUser }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, initialLoadComplete: initialLoadComplete.current, signOut, refreshUser }}>{children}</AuthContext.Provider>
 }
 
 export const useAuth = () => useContext(AuthContext)
