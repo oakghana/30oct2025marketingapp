@@ -55,8 +55,8 @@ BEGIN
   RAISE NOTICE '  - custom_location_name (VARCHAR)';
   RAISE NOTICE '  - gps_latitude (DECIMAL)';
   RAISE NOTICE '  - gps_longitude (DECIMAL)';
-  RAISE NOTICE '  - assigned_location_id (UUID FK)';
-  RAISE NOTICE '  - claimed_by (UUID FK)';
+  RAISE NOTICE '  - assigned_location_id (UUID FK to locations)';
+  RAISE NOTICE '  - claimed_by (UUID FK to user_profiles)';
   RAISE NOTICE '  - claimed_at (TIMESTAMP)';
   RAISE NOTICE '  - is_from_non_staff (BOOLEAN)';
   RAISE NOTICE 'Indexes created for email, facility_type, assignment, and claiming';
