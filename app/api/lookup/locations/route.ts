@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server"
-import { createClient } from "@supabase/supabase-js"
+import { getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
-    const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
+    const supabase = getSupabaseAdminClient()
 
-    const { data, error } = await supabaseAdmin.from("locations").select("id, name, region, type, address, gps_code").order("name")
+    const { data, error } = await supabase.from("locations").select("id, name, region, type, address, gps_code").order("name")
 
     if (error) {
       console.error("[v0] Error fetching locations:", error)
@@ -26,12 +21,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
+    const supabase = getSupabaseAdminClient()
 
     const body = await request.json()
     const { name, region, type, address, gps_code } = body
@@ -40,7 +30,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 })
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from("locations")
       .insert({ name, region, type, address, gps_code })
       .select()
@@ -60,12 +50,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
+    const supabase = getSupabaseAdminClient()
 
     const body = await request.json()
     const { id, name, region, type, address, gps_code } = body
@@ -74,7 +59,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "ID and name are required" }, { status: 400 })
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await supabase
       .from("locations")
       .update({ name, region, type, address, gps_code })
       .eq("id", id)
@@ -95,12 +80,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    })
+    const supabase = getSupabaseAdminClient()
 
     const { searchParams } = new URL(request.url)
     const id = searchParams.get("id")
@@ -109,7 +89,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "ID is required" }, { status: 400 })
     }
 
-    const { error } = await supabaseAdmin.from("locations").delete().eq("id", id)
+    const { error } = await supabase.from("locations").delete().eq("id", id)
 
     if (error) {
       console.error("[v0] Error deleting location:", error)
