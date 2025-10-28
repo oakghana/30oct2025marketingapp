@@ -33,8 +33,8 @@ export async function GET(request: NextRequest) {
     // Head office accounts can see all locations
     const isHeadOfficeAccounts = ["accounts", "admin", "director"].includes(roleName)
 
-    // Fetch estimates with related data
-    let query = adminSupabase
+    // Fetch estimates without FK joins (to avoid relationship detection issues)
+    const { data: estimates, error: estimatesError } = await adminSupabase
       .from("pest_control_estimates")
       .select(`
         id,
@@ -46,86 +46,93 @@ export async function GET(request: NextRequest) {
         client_phone,
         discount_percentage,
         commission_rate,
-        total_cost as total_amount,
+        total_cost,
         status,
         sent_to_accounts,
         created_at,
         created_by,
         chemicals_used,
-        request_id,
-        pest_requests!pest_control_estimates_request_id_fkey(
-          id,
-          request_number,
-          location_id,
-          service_type,
-          locations!pest_requests_location_id_fkey(
-            id,
-            name,
-            region,
-            type
-          )
-        ),
-        user_profiles!pest_control_estimates_created_by_fkey(
-          full_name,
-          location_id,
-          locations!user_profiles_location_id_fkey(
-            id,
-            name,
-            region,
-            type
-          )
-        )
+        request_id
       `)
       .eq("sent_to_accounts", true)
       .neq("status", "invoiced")
       .order("created_at", { ascending: false })
 
-    // Regional accounts: filter by location
-    if (!isHeadOfficeAccounts && userLocationId) {
-      // We need to filter by the estimate creator's location or pest request location
-      // Since we can't filter on joined tables directly, we'll fetch all and filter in memory
+    if (estimatesError) {
+      console.error("[v0] Error fetching pest control estimates:", estimatesError)
+      throw estimatesError
     }
 
-    const { data, error } = await query
+    // Fetch related pest requests separately
+    const requestIds = estimates?.map(e => e.request_id).filter(Boolean) || []
+    let pestRequestsMap = new Map()
+    
+    if (requestIds.length > 0) {
+      const { data: pestRequests } = await adminSupabase
+        .from("pest_requests")
+        .select("id, request_number, location_id, service_type")
+        .in("id", requestIds)
+      
+      if (pestRequests) {
+        pestRequests.forEach(req => pestRequestsMap.set(req.id, req))
+      }
+    }
 
-    if (error) {
-      console.error("[v0] Error fetching pest control estimates:", error)
-      throw error
+    // Fetch related user profiles separately
+    const creatorIds = estimates?.map(e => e.created_by).filter(Boolean) || []
+    let userProfilesMap = new Map()
+    
+    if (creatorIds.length > 0) {
+      const { data: userProfiles } = await adminSupabase
+        .from("user_profiles")
+        .select("id, full_name, location_id")
+        .in("id", creatorIds)
+      
+      if (userProfiles) {
+        userProfiles.forEach(user => userProfilesMap.set(user.id, user))
+      }
+    }
+
+    // Fetch locations separately
+    const locationIds = [
+      ...Array.from(pestRequestsMap.values()).map((r: any) => r.location_id),
+      ...Array.from(userProfilesMap.values()).map((u: any) => u.location_id),
+    ].filter(Boolean)
+    
+    let locationsMap = new Map()
+    
+    if (locationIds.length > 0) {
+      const { data: locations } = await adminSupabase
+        .from("locations")
+        .select("id, name, region, type")
+        .in("id", locationIds)
+      
+      if (locations) {
+        locations.forEach(loc => locationsMap.set(loc.id, loc))
+      }
     }
 
     // Apply location filtering for regional accounts
-    let filteredData = data || []
+    let filteredData = estimates || []
     
     if (!isHeadOfficeAccounts && userLocationId) {
       filteredData = filteredData.filter((estimate) => {
-        // Check pest request location
-        const pestRequestLocation = Array.isArray(estimate.pest_requests)
-          ? estimate.pest_requests[0]?.location_id
-          : estimate.pest_requests?.location_id
-
-        // Check creator location
-        const creatorLocation = Array.isArray(estimate.user_profiles)
-          ? estimate.user_profiles[0]?.location_id
-          : estimate.user_profiles?.location_id
-
-        return pestRequestLocation === userLocationId || creatorLocation === userLocationId
+        const pestRequest = pestRequestsMap.get(estimate.request_id)
+        const creator = userProfilesMap.get(estimate.created_by)
+        
+        return pestRequest?.location_id === userLocationId || creator?.location_id === userLocationId
       })
     }
 
     // Enhance data with location information
     const enhancedData = filteredData.map((estimate) => {
-      const pestRequest = Array.isArray(estimate.pest_requests)
-        ? estimate.pest_requests[0]
-        : estimate.pest_requests
-
-      const creator = Array.isArray(estimate.user_profiles)
-        ? estimate.user_profiles[0]
-        : estimate.user_profiles
-
-      const location = pestRequest?.locations || creator?.locations
+      const pestRequest = pestRequestsMap.get(estimate.request_id)
+      const creator = userProfilesMap.get(estimate.created_by)
+      const location = locationsMap.get(pestRequest?.location_id || creator?.location_id)
 
       return {
         ...estimate,
+        total_amount: estimate.total_cost, // Alias for consistency
         location_id: pestRequest?.location_id || creator?.location_id,
         location_name: location?.name || "Unknown",
         location_region: location?.region || "",

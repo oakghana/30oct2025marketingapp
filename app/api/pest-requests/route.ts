@@ -51,7 +51,13 @@ export async function GET(request: Request) {
         client:clients(name, email, phone, address),
         location:locations(name, region),
         requested_by_user:user_profiles!pest_requests_requested_by_fkey(full_name, email),
-        assigned_to_user:user_profiles!pest_requests_assigned_to_fkey(full_name, email)
+        assigned_to_user:user_profiles!pest_requests_assigned_to_fkey(full_name, email),
+        requester_email,
+        facility_type,
+        number_of_rooms,
+        custom_location_name,
+        gps_latitude,
+        gps_longitude
       `,
       )
       .order("created_at", { ascending: false })
@@ -112,15 +118,35 @@ export async function POST(request: Request) {
 
     const supabase = getSupabaseAdminClient()
 
-    const requestData = {
+    const requestData: any = {
       requested_by: body.requested_by,
       client_id: body.client_id || null,
-      location_id: body.location_id,
+      location_id: body.location_id || null, // Made optional for non-staff users
       service_type: body.service_type, // String, not ID
       description: body.description,
       priority: body.priority,
       status: body.status || "pending",
       assigned_to: body.assigned_to || null,
+    }
+
+    // Add non-staff user fields if provided
+    if (body.requester_email) {
+      requestData.requester_email = body.requester_email
+    }
+    if (body.facility_type) {
+      requestData.facility_type = body.facility_type
+    }
+    if (body.number_of_rooms !== undefined && body.number_of_rooms !== null) {
+      requestData.number_of_rooms = body.number_of_rooms
+    }
+    if (body.custom_location_name) {
+      requestData.custom_location_name = body.custom_location_name
+    }
+    if (body.gps_latitude !== undefined && body.gps_latitude !== null) {
+      requestData.gps_latitude = body.gps_latitude
+    }
+    if (body.gps_longitude !== undefined && body.gps_longitude !== null) {
+      requestData.gps_longitude = body.gps_longitude
     }
 
     const { data, error } = await supabase.from("pest_requests").insert(requestData).select().single()

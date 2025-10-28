@@ -5,6 +5,7 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
@@ -20,9 +21,20 @@ export function PestControlForm() {
   const [location, setLocation] = useState("")
   const [description, setDescription] = useState("")
 
+  // Additional fields for non-staff users
+  const [requesterEmail, setRequesterEmail] = useState("")
+  const [facilityType, setFacilityType] = useState("")
+  const [numberOfRooms, setNumberOfRooms] = useState("")
+  const [customLocationName, setCustomLocationName] = useState("")
+  const [gpsLatitude, setGpsLatitude] = useState("")
+  const [gpsLongitude, setGpsLongitude] = useState("")
+
   const [serviceTypes, setServiceTypes] = useState<Array<{ id: number; service_name: string }>>([])
   const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
   const [loadingLookups, setLoadingLookups] = useState(true)
+
+  // Check if user is non-staff
+  const isNonStaff = user?.role_name === "non-staff"
 
   useEffect(() => {
     const fetchLookupData = async () => {
@@ -70,13 +82,25 @@ export function PestControlForm() {
     setIsSubmitting(true)
 
     try {
-      const requestData = {
+      const requestData: any = {
         requested_by: user.id,
-        location_id: Number.parseInt(location),
         service_type: serviceType,
         description: description,
         priority: priority,
         status: "pending",
+      }
+
+      // For staff users, location_id is required
+      if (!isNonStaff) {
+        requestData.location_id = Number.parseInt(location)
+      } else {
+        // For non-staff users, add additional fields
+        requestData.requester_email = requesterEmail
+        requestData.facility_type = facilityType
+        requestData.number_of_rooms = numberOfRooms ? Number.parseInt(numberOfRooms) : null
+        requestData.custom_location_name = customLocationName
+        requestData.gps_latitude = gpsLatitude ? parseFloat(gpsLatitude) : null
+        requestData.gps_longitude = gpsLongitude ? parseFloat(gpsLongitude) : null
       }
 
       console.log("[v0] Submitting pest request:", requestData)
@@ -114,21 +138,91 @@ export function PestControlForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="location">Location/Site *</Label>
-          <Select value={location} onValueChange={setLocation} disabled={loadingLookups} required>
-            <SelectTrigger id="location">
-              <SelectValue placeholder={loadingLookups ? "Loading locations..." : "Select location"} />
-            </SelectTrigger>
-            <SelectContent>
-              {locations.map((loc) => (
-                <SelectItem key={loc.id} value={loc.id.toString()}>
-                  {loc.name} {loc.region && `(${loc.region})`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {/* Location - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="location">Location/Site *</Label>
+            <Select value={location} onValueChange={setLocation} disabled={loadingLookups} required>
+              <SelectTrigger id="location">
+                <SelectValue placeholder={loadingLookups ? "Loading locations..." : "Select location"} />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map((loc) => (
+                  <SelectItem key={loc.id} value={loc.id.toString()}>
+                    {loc.name} {loc.region && `(${loc.region})`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Email - Only for non-staff users */}
+        {isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="email">Email Address *</Label>
+            <Input
+              id="email"
+              type="email"
+              placeholder="your.email@example.com"
+              value={requesterEmail}
+              onChange={(e) => setRequesterEmail(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
+        {/* Custom Location Name - Only for non-staff users */}
+        {isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="custom-location">Location/Facility Name *</Label>
+            <Input
+              id="custom-location"
+              type="text"
+              placeholder="e.g., My Home, Office Building"
+              value={customLocationName}
+              onChange={(e) => setCustomLocationName(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
+        {/* Facility Type - Only for non-staff users */}
+        {isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="facility-type">Facility Type *</Label>
+            <Select value={facilityType} onValueChange={setFacilityType} required>
+              <SelectTrigger id="facility-type">
+                <SelectValue placeholder="Select facility type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="residential">Residential</SelectItem>
+                <SelectItem value="commercial">Commercial</SelectItem>
+                <SelectItem value="industrial">Industrial</SelectItem>
+                <SelectItem value="agricultural">Agricultural</SelectItem>
+                <SelectItem value="educational">Educational</SelectItem>
+                <SelectItem value="healthcare">Healthcare</SelectItem>
+                <SelectItem value="hospitality">Hospitality</SelectItem>
+                <SelectItem value="other">Other</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Number of Rooms - Only for non-staff users */}
+        {isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="rooms">Number of Rooms</Label>
+            <Input
+              id="rooms"
+              type="number"
+              min="0"
+              placeholder="e.g., 5"
+              value={numberOfRooms}
+              onChange={(e) => setNumberOfRooms(e.target.value)}
+            />
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="service-type">Service Type *</Label>
@@ -161,6 +255,37 @@ export function PestControlForm() {
           </Select>
         </div>
       </div>
+
+      {/* GPS Coordinates - Only for non-staff users */}
+      {isNonStaff && (
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="latitude">GPS Latitude (Optional)</Label>
+            <Input
+              id="latitude"
+              type="number"
+              step="any"
+              placeholder="e.g., 5.6037"
+              value={gpsLatitude}
+              onChange={(e) => setGpsLatitude(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Decimal format (e.g., 5.6037)</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="longitude">GPS Longitude (Optional)</Label>
+            <Input
+              id="longitude"
+              type="number"
+              step="any"
+              placeholder="e.g., -0.1870"
+              value={gpsLongitude}
+              onChange={(e) => setGpsLongitude(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Decimal format (e.g., -0.1870)</p>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="description">Pest Issue Description *</Label>
