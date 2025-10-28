@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog"
 import { Mail, MessageSquare, AlertCircle, Send, Filter } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
+import { useAuth } from "@/lib/auth-context"
 
 interface Invoice {
   id: number
@@ -50,6 +51,15 @@ export default function PaymentRemindersPage() {
   const [message, setMessage] = useState("")
   const [filterStatus, setFilterStatus] = useState<string>("all")
   const { toast } = useToast()
+  const { user } = useAuth()
+
+  // Check if user is head office accounts (can send reminders)
+  const isHeadOfficeAccounts = user?.role_name === "accounts" || user?.role_name === "admin" || user?.role_name === "director"
+  const userLocationId = user?.location_id
+  const userLocationName = user?.location?.name || ""
+  
+  // Regional accounts cannot send reminders
+  const canSendReminders = isHeadOfficeAccounts
 
   useEffect(() => {
     fetchOverdueInvoices()
@@ -109,6 +119,15 @@ export default function PaymentRemindersPage() {
   }
 
   const handleSendReminders = () => {
+    if (!canSendReminders) {
+      toast({
+        title: "Permission Denied",
+        description: "Only Head Office accounts can send payment reminders. Regional accounts can only view overdue invoices.",
+        variant: "destructive",
+      })
+      return
+    }
+    
     if (selectedInvoices.length === 0) {
       toast({
         title: "No invoices selected",
@@ -188,15 +207,39 @@ export default function PaymentRemindersPage() {
 
   return (
     <div className="space-y-6">
+      {!canSendReminders && (
+        <Card className="border-amber-200 bg-amber-50">
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5" />
+              <div>
+                <h3 className="font-semibold text-amber-900">Regional Account - View Only Mode</h3>
+                <p className="text-sm text-amber-700 mt-1">
+                  You can view overdue invoices for your location ({userLocationName}), but only Head Office accounts can send payment reminders. 
+                  Contact Head Office if you need to send reminders to clients.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Send Payment Reminders</h1>
-          <p className="text-muted-foreground">Send email or SMS reminders to clients with overdue payments</p>
+          <h1 className="text-3xl font-bold tracking-tight">Payment Reminders</h1>
+          <p className="text-muted-foreground">
+            {canSendReminders 
+              ? "Send email or SMS reminders to clients with overdue payments"
+              : `Regional Accounts (${userLocationName}) - View only. Contact Head Office to send reminders.`
+            }
+          </p>
         </div>
-        <Button onClick={handleSendReminders} disabled={selectedInvoices.length === 0}>
-          <Send className="mr-2 h-4 w-4" />
-          Send Reminders ({selectedInvoices.length})
-        </Button>
+        {canSendReminders && (
+          <Button onClick={handleSendReminders} disabled={selectedInvoices.length === 0}>
+            <Send className="mr-2 h-4 w-4" />
+            Send Reminders ({selectedInvoices.length})
+          </Button>
+        )}
       </div>
 
       {/* Summary Cards */}
@@ -225,16 +268,31 @@ export default function PaymentRemindersPage() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Selected</CardTitle>
-            <Mail className="h-4 w-4 text-blue-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{selectedInvoices.length}</div>
-            <p className="text-xs text-muted-foreground">Invoices selected for reminders</p>
-          </CardContent>
-        </Card>
+        {canSendReminders && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Selected</CardTitle>
+              <Mail className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{selectedInvoices.length}</div>
+              <p className="text-xs text-muted-foreground">Invoices selected for reminders</p>
+            </CardContent>
+          </Card>
+        )}
+        
+        {!canSendReminders && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Your Location</CardTitle>
+              <AlertCircle className="h-4 w-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-xl font-bold">{userLocationName}</div>
+              <p className="text-xs text-muted-foreground">Regional Office - View Only</p>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       {/* Filters */}
@@ -275,10 +333,12 @@ export default function PaymentRemindersPage() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-12">
-                  <Checkbox
-                    checked={selectedInvoices.length === invoices.length && invoices.length > 0}
-                    onCheckedChange={handleSelectAll}
-                  />
+                  {canSendReminders && (
+                    <Checkbox
+                      checked={selectedInvoices.length === invoices.length && invoices.length > 0}
+                      onCheckedChange={handleSelectAll}
+                    />
+                  )}
                 </TableHead>
                 <TableHead>Invoice #</TableHead>
                 <TableHead>Client</TableHead>
@@ -301,10 +361,12 @@ export default function PaymentRemindersPage() {
                 invoices.map((invoice) => (
                   <TableRow key={invoice.id}>
                     <TableCell>
-                      <Checkbox
-                        checked={selectedInvoices.includes(invoice.id)}
-                        onCheckedChange={(checked) => handleSelectInvoice(invoice.id, checked as boolean)}
-                      />
+                      {canSendReminders && (
+                        <Checkbox
+                          checked={selectedInvoices.includes(invoice.id)}
+                          onCheckedChange={(checked) => handleSelectInvoice(invoice.id, checked as boolean)}
+                        />
+                      )}
                     </TableCell>
                     <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
                     <TableCell>{invoice.client?.client_name || "N/A"}</TableCell>
