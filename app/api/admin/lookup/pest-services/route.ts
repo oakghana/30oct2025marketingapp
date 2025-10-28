@@ -1,15 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { createClient } from "@supabase/supabase-js"
-
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-  },
-})
+import { getSupabaseAdminClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
+    const supabase = getSupabaseAdminClient()
     const { data, error } = await supabase.from("pest_service_types").select("*").order("service_name")
 
     if (error) throw error
@@ -23,6 +17,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = getSupabaseAdminClient()
     const body = await request.json()
 
     const { data, error } = await supabase

@@ -38,10 +38,9 @@ export async function GET() {
       .select(`
         *,
         client:clients(name, email, phone),
-        location:locations(name, region, type),
-        prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email)
+        prepared_by_user:user_profiles!invoices_prepared_by_fkey(full_name, email, location_id, locations(name, region))
       `)
-      .order("created_at", { ascending: false })
+      .order("created_at", { ascending: false})
 
     // Regional accounts can only see invoices from their location
     if (isRegionalAccount && !isHeadOffice && userLocationId) {
