@@ -1,9 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getSupabaseAdminClient } from "@/lib/supabase/server"
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const supabase = getSupabaseAdminClient()
+
+    console.log("[v0] GET /api/users/[id] - Fetching user:", id)
 
     const { data: user, error } = await supabase
       .from("user_profiles")
@@ -13,10 +16,21 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
         department:departments(*),
         location:locations(*)
       `)
-      .eq("id", params.id)
+      .eq("id", id)
       .single()
 
-    if (error) throw error
+    if (error) {
+      console.error("[v0] Error fetching user:", error)
+      throw error
+    }
+
+    console.log("[v0] User fetched successfully:", { 
+      id: user.id, 
+      email: user.email,
+      role_id: user.role_id,
+      department_id: user.department_id,
+      location_id: user.location_id
+    })
 
     return NextResponse.json({ user })
   } catch (error: any) {
@@ -25,8 +39,9 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const supabase = getSupabaseAdminClient()
     const body = await request.json()
 
@@ -56,7 +71,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const { data: user, error } = await supabase
       .from("user_profiles")
       .update(updateData)
-      .eq("id", params.id)
+      .eq("id", id)
       .select()
       .single()
 
@@ -74,14 +89,15 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params
     const supabase = getSupabaseAdminClient()
 
-    console.log("[v0] Deleting user:", params.id)
+    console.log("[v0] Deleting user:", id)
 
     // First, delete from auth.users (this will cascade to user_profiles due to FK)
-    const { error: authError } = await supabase.auth.admin.deleteUser(params.id)
+    const { error: authError } = await supabase.auth.admin.deleteUser(id)
 
     if (authError) {
       console.error("[v0] Error deleting auth user:", authError)

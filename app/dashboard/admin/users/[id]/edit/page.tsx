@@ -54,11 +54,16 @@ export default function EditUserPage() {
         console.log("[v0] Fetching user data for ID:", userId)
 
         const [userRes, deptRes, locRes, rankRes, roleRes] = await Promise.all([
-          fetch(`/api/users/${userId}`),
-          fetch("/api/lookup/departments"),
-          fetch("/api/lookup/locations"),
-          fetch("/api/lookup/ranks"),
-          fetch("/api/lookup/roles"),
+          fetch(`/api/users/${userId}`, {
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+          }),
+          fetch("/api/lookup/departments", { credentials: 'include' }),
+          fetch("/api/lookup/locations", { credentials: 'include' }),
+          fetch("/api/lookup/ranks", { credentials: 'include' }),
+          fetch("/api/lookup/roles", { credentials: 'include' }),
         ])
 
         if (!userRes.ok) {
@@ -112,7 +117,7 @@ export default function EditUserPage() {
         console.error("[v0] Error loading data:", error)
         toast({
           title: "Error",
-          description: "Failed to load user data",
+          description: error instanceof Error ? error.message : "Failed to load user data",
           variant: "destructive",
         })
       } finally {
