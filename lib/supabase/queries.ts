@@ -275,7 +275,7 @@ export async function getCardRequests(filters?: { status?: string; user_id?: str
 export async function getClients() {
   const supabase = getSupabaseBrowserClient()
   const { data, error } = await supabase
-    .from("client_lookup")
+    .from("clients")
     .select("*")
     .eq("client_status", "active")
     .order("client_name")

@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
         total_amount,
         client_id,
         estimate_id,
-        client_lookup!invoices_client_id_fkey (
+        clients!invoices_client_id_fkey (
           client_name,
           region
         ),
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
         return {
           invoiceId: invoice.invoice_number,
           date: new Date(invoice.created_at).toLocaleDateString("en-GB"),
-          client: invoice.client_lookup?.client_name || "Unknown Client",
+          client: invoice.clients?.client_name || "Unknown Client",
           status: hasPayment
             ? payment.status === "completed"
               ? "PAYMENT EFFECTED"
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
               ? "INVOICE RAISED AND SENT TO CLIENT"
               : "INVOICE RAISED",
           payment: hasPayment ? payment.amount : null,
-          regionBy: invoice.pest_control_estimates?.created_by_name || invoice.client_lookup?.region || "N/A",
+          regionBy: invoice.pest_control_estimates?.created_by_name || invoice.clients?.region || "N/A",
           estimateNumber: invoice.pest_control_estimates?.estimate_number,
           jcrNumber: invoice.pest_control_estimates?.jcr_number,
           paymentDate: payment?.payment_date,

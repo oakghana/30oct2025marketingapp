@@ -5,7 +5,7 @@ export async function GET() {
   try {
     const supabase = getSupabaseAdminClient()
 
-    const { data, error } = await supabase.from("client_lookup").select("*").order("client_name", { ascending: true })
+    const { data, error } = await supabase.from("clients").select("*").order("client_name", { ascending: true })
 
     if (error) throw error
 

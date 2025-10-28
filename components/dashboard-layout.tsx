@@ -196,13 +196,25 @@ const navItems: NavItem[] = [
     roles: ["admin"],
   },
   {
+    label: "Role Management",
+    href: "/dashboard/admin/roles",
+    icon: Settings,
+    roles: ["admin"],
+  },
+  {
+    label: "Lookup Data",
+    href: "/dashboard/admin/lookup",
+    icon: Database,
+    roles: ["admin"],
+  },
+  {
     label: "System Settings",
     href: "/dashboard/admin/settings",
     icon: Settings,
     roles: ["admin"],
   },
   {
-    label: "Import Data",
+    label: "Import/Export",
     href: "/dashboard/admin/import-export",
     icon: Database,
     roles: ["admin"],
@@ -305,6 +317,8 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   }, [user])
 
   const fetchCounts = async () => {
+    if (!user) return
+    
     try {
       const res = await fetch(`/api/notifications/counts?role=${encodeURIComponent(user.role_name)}`)
       if (res.ok) {

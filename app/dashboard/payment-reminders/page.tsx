@@ -63,14 +63,28 @@ export default function PaymentRemindersPage() {
         params.append("status", filterStatus)
       }
       const res = await fetch(`/api/payment-reminders?${params}`)
-      if (!res.ok) throw new Error("Failed to fetch invoices")
+      if (!res.ok) {
+        let errorMessage = "Failed to fetch invoices"
+        try {
+          const errorData = await res.json()
+          errorMessage = errorData.error || errorMessage
+          
+          // If it's a database permission error, provide helpful message
+          if (errorMessage.includes("permission denied")) {
+            errorMessage = "Database permissions not configured. Please run RLS setup scripts in Supabase."
+          }
+        } catch {
+          errorMessage = res.statusText || errorMessage
+        }
+        throw new Error(errorMessage)
+      }
       const data = await res.json()
       setInvoices(data.invoices || [])
     } catch (error) {
       console.error("[v0] Error fetching invoices:", error)
       toast({
         title: "Error",
-        description: "Failed to fetch overdue invoices",
+        description: error instanceof Error ? error.message : "Failed to fetch overdue invoices",
         variant: "destructive",
       })
     } finally {

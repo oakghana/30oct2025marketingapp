@@ -146,9 +146,18 @@ export default function RoleManagementPage() {
           fetch("/api/lookup/roles"),
         ])
 
-        if (deptRes.ok) setDepartments(await deptRes.json())
-        if (locRes.ok) setLocations(await locRes.json())
-        if (roleRes.ok) setRoles(await roleRes.json())
+        if (deptRes.ok) {
+          const deptData = await deptRes.json()
+          setDepartments(deptData.departments || deptData || [])
+        }
+        if (locRes.ok) {
+          const locData = await locRes.json()
+          setLocations(locData.locations || locData || [])
+        }
+        if (roleRes.ok) {
+          const roleData = await roleRes.json()
+          setRoles(roleData.roles || roleData || [])
+        }
       } catch (error) {
         console.error("[v0] Error fetching lookup data:", error)
       } finally {

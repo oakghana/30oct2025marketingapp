@@ -282,8 +282,15 @@ export default function LookupDataPage() {
       })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || "Failed to save item")
+        let errorMessage = "Failed to save item"
+        try {
+          const error = await response.json()
+          errorMessage = error.error || errorMessage
+        } catch {
+          // If JSON parsing fails, use status text
+          errorMessage = response.statusText || errorMessage
+        }
+        throw new Error(errorMessage)
       }
 
       toast({
@@ -331,8 +338,15 @@ export default function LookupDataPage() {
       const response = await fetch(endpoint, { method: "DELETE" })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || "Failed to delete item")
+        let errorMessage = "Failed to delete item"
+        try {
+          const error = await response.json()
+          errorMessage = error.error || errorMessage
+        } catch {
+          // If JSON parsing fails, use status text
+          errorMessage = response.statusText || errorMessage
+        }
+        throw new Error(errorMessage)
       }
 
       toast({
