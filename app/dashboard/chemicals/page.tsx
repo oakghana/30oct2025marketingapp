@@ -212,7 +212,7 @@ export default function ChemicalsPage() {
       key: "rate",
       label: "Rate (GHS)",
       sortable: true,
-      render: (item) => `GHS ${item.rate.toFixed(2)}`,
+      render: (item) => `GHS ${item.rate ? Number(item.rate).toFixed(2) : '0.00'}`,
     },
     { key: "unit", label: "Unit", sortable: true },
     {
