@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
     let filteredReminders = reminders || []
     if (!isHeadOffice && userLocationId) {
       filteredReminders = filteredReminders.filter(
-        (reminder: any) => reminder.invoices?.location_id === userLocationId,
+        (reminder: any) => reminder.invoice?.location_id === userLocationId,
       )
     }
 
