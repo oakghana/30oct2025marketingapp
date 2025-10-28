@@ -43,8 +43,15 @@ export default function EditUserPage() {
 
   useEffect(() => {
     async function loadData() {
+      if (!userId) {
+        console.error("[v0] No user ID found")
+        return
+      }
+
       try {
         setLoading(true)
+        
+        console.log("[v0] Fetching user data for ID:", userId)
 
         const [userRes, deptRes, locRes, rankRes, roleRes] = await Promise.all([
           fetch(`/api/users/${userId}`),
@@ -54,23 +61,46 @@ export default function EditUserPage() {
           fetch("/api/lookup/roles"),
         ])
 
+        if (!userRes.ok) {
+          const errorData = await userRes.json()
+          console.error("[v0] User fetch error:", errorData)
+          throw new Error(errorData.error || "Failed to fetch user")
+        }
+
         const userData = await userRes.json()
         const deptData = await deptRes.json()
         const locData = await locRes.json()
         const rankData = await rankRes.json()
         const roleData = await roleRes.json()
 
+        console.log("[v0] User data received:", userData)
+        console.log("[v0] Lookup data:", { 
+          departments: deptData.departments?.length, 
+          locations: locData.locations?.length, 
+          ranks: rankData.ranks?.length, 
+          roles: roleData.roles?.length 
+        })
+
         if (userData.user) {
+          const user = userData.user
+          
+          // Handle both nested (role object) and flat (role_id) structures
+          const roleId = user.role_id || user.role?.id
+          const deptId = user.department_id || user.department?.id
+          const locId = user.location_id || user.location?.id
+          
+          console.log("[v0] Extracted IDs:", { roleId, deptId, locId, rank: user.rank })
+
           setFormData({
-            full_name: userData.user.full_name || "",
-            email: userData.user.email || "",
-            phone: userData.user.phone || "",
-            staff_number: userData.user.staff_number || "",
-            department_id: userData.user.department_id?.toString() || "",
-            location_id: userData.user.location_id?.toString() || "",
-            rank: userData.user.rank || "",
-            role_id: userData.user.role_id?.toString() || "",
-            is_active: userData.user.is_active ?? true,
+            full_name: user.full_name || "",
+            email: user.email || "",
+            phone: user.phone || "",
+            staff_number: user.staff_number || "",
+            department_id: deptId?.toString() || "",
+            location_id: locId?.toString() || "",
+            rank: user.rank || "",
+            role_id: roleId?.toString() || "",
+            is_active: user.is_active ?? true,
           })
         }
 
