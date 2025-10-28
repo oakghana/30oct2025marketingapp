@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,8 +9,6 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { getCurrentUser } from "@/lib/mock-auth"
-import { mockEstimates } from "@/lib/mock-data"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ArrowLeft, Plus, Trash2 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
@@ -24,18 +22,32 @@ interface LineItem {
   rate: string
 }
 
+interface Estimate {
+  id: string
+  estimate_number: string
+  jcr_number: string
+  client_name: string
+  client_email: string
+  client_phone: string
+  discount_percentage: number
+  commission_rate: number
+  total_amount: number
+  status: string
+  created_at: string
+  chemicals_used: any[]
+  location_name: string
+  created_by_name: string
+}
+
 export default function RaiseInvoicePage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const estimateId = searchParams.get("estimateId")
-  const currentUser = getCurrentUser()
   const { toast } = useToast()
 
-  const availableEstimates = mockEstimates.filter((e) => e.status === "approved" && !e.invoiceGenerated)
-
-  const [selectedEstimate, setSelectedEstimate] = useState(
-    estimateId ? mockEstimates.find((e) => e.id === estimateId) : null,
-  )
+  const [availableEstimates, setAvailableEstimates] = useState<Estimate[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedEstimate, setSelectedEstimate] = useState<Estimate | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [entriesPerPage, setEntriesPerPage] = useState("10")
 
@@ -44,18 +56,60 @@ export default function RaiseInvoicePage() {
   const [customerNumber, setCustomerNumber] = useState("")
   const [comments, setComments] = useState("")
 
-  const [lineItems, setLineItems] = useState<LineItem[]>(
-    selectedEstimate
-      ? selectedEstimate.lineItems.map((item) => ({
-          against: item.against,
-          jcrNo: item.jcrNumber,
-          chemical: item.chemical,
-          uom: item.uom,
-          quantity: item.quantity.toString(),
-          rate: item.rate.toString(),
-        }))
-      : [],
-  )
+  const [lineItems, setLineItems] = useState<LineItem[]>([])
+
+  // Fetch live estimates from API
+  useEffect(() => {
+    const fetchEstimates = async () => {
+      try {
+        setLoading(true)
+        const response = await fetch("/api/pest-control-estimates")
+        const result = await response.json()
+        
+        if (result.success) {
+          setAvailableEstimates(result.data || [])
+          
+          // If estimateId is provided, select that estimate
+          if (estimateId) {
+            const estimate = result.data.find((e: Estimate) => e.id === estimateId)
+            if (estimate) {
+              setSelectedEstimate(estimate)
+              // Parse chemicals_used to line items
+              if (estimate.chemicals_used && Array.isArray(estimate.chemicals_used)) {
+                setLineItems(
+                  estimate.chemicals_used.map((item: any) => ({
+                    against: item.against || "",
+                    jcrNo: estimate.jcr_number || "",
+                    chemical: item.chemical_name || item.chemical || "",
+                    uom: item.unit || item.uom || "",
+                    quantity: item.quantity?.toString() || "",
+                    rate: item.rate?.toString() || item.unit_cost?.toString() || "",
+                  }))
+                )
+              }
+            }
+          }
+        } else {
+          toast({
+            title: "Error",
+            description: "Failed to fetch estimates",
+            variant: "destructive",
+          })
+        }
+      } catch (error) {
+        console.error("Error fetching estimates:", error)
+        toast({
+          title: "Error",
+          description: "Failed to fetch estimates",
+          variant: "destructive",
+        })
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchEstimates()
+  }, [estimateId, toast])
 
   const addLineItem = () => {
     setLineItems([
@@ -81,24 +135,80 @@ export default function RaiseInvoicePage() {
     setLineItems(updated)
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (selectedEstimate) {
-      selectedEstimate.invoiceGenerated = true
-      selectedEstimate.status = "invoiced"
+    if (!selectedEstimate) {
+      toast({
+        title: "Error",
+        description: "No estimate selected",
+        variant: "destructive",
+      })
+      return
     }
 
-    toast({
-      title: "Invoice Raised Successfully",
-      description: `Invoice for ${selectedEstimate?.clientName} has been created`,
-    })
-    router.push("/dashboard/invoices/all")
+    try {
+      // Create invoice via API
+      const response = await fetch("/api/invoices", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          estimate_id: selectedEstimate.id,
+          estimate_number: selectedEstimate.estimate_number,
+          invoice_date: invoiceDate,
+          terms_of_payment: termsOfPayment,
+          customer_number: customerNumber,
+          comments: comments,
+          line_items: lineItems,
+          client_name: selectedEstimate.client_name,
+          client_email: selectedEstimate.client_email,
+          client_phone: selectedEstimate.client_phone,
+          discount_percentage: selectedEstimate.discount_percentage,
+          commission_rate: selectedEstimate.commission_rate,
+          total_amount: selectedEstimate.total_amount,
+        }),
+      })
+
+      const result = await response.json()
+
+      if (result.success) {
+        toast({
+          title: "Invoice Raised Successfully",
+          description: `Invoice for ${selectedEstimate.client_name} has been created`,
+        })
+        router.push("/dashboard/invoices/all")
+      } else {
+        toast({
+          title: "Error",
+          description: result.error || "Failed to create invoice",
+          variant: "destructive",
+        })
+      }
+    } catch (error) {
+      console.error("Error creating invoice:", error)
+      toast({
+        title: "Error",
+        description: "Failed to create invoice",
+        variant: "destructive",
+      })
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="p-6 flex items-center justify-center">
+        <div className="text-gray-500">Loading estimates...</div>
+      </div>
+    )
   }
 
   if (!selectedEstimate) {
     const filteredEstimates = availableEstimates.filter((estimate) =>
-      estimate.clientName.toLowerCase().includes(searchTerm.toLowerCase()),
+      estimate.client_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      estimate.estimate_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      estimate.jcr_number?.toLowerCase().includes(searchTerm.toLowerCase())
     )
 
     return (
@@ -171,15 +281,15 @@ export default function RaiseInvoicePage() {
                     filteredEstimates.map((estimate, index) => (
                       <TableRow key={estimate.id} className={index % 2 === 0 ? "bg-gray-50" : "bg-white"}>
                         <TableCell className="text-gray-700">{index + 1}</TableCell>
-                        <TableCell className="text-gray-700">{estimate.jcrNumber || "NO"}</TableCell>
-                        <TableCell className="text-gray-700">{estimate.estimateNumber}</TableCell>
+                        <TableCell className="text-gray-700">{estimate.jcr_number || "NO"}</TableCell>
+                        <TableCell className="text-gray-700">{estimate.estimate_number}</TableCell>
                         <TableCell className="text-gray-700">
-                          {estimate.discount === 0 ? "NO" : `${estimate.discount}%`}
+                          {estimate.discount_percentage === 0 ? "NO" : `${estimate.discount_percentage}%`}
                         </TableCell>
-                        <TableCell className="text-gray-700">{estimate.commission}%</TableCell>
-                        <TableCell className="text-gray-700">{estimate.clientName}</TableCell>
+                        <TableCell className="text-gray-700">{estimate.commission_rate}%</TableCell>
+                        <TableCell className="text-gray-700">{estimate.client_name}</TableCell>
                         <TableCell className="text-gray-700">
-                          {estimate.totalAmount.toFixed(2)} & Request Completed on {estimate.createdAt}
+                          GHS {estimate.total_amount.toFixed(2)} - {new Date(estimate.created_at).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
                           <Button
@@ -187,16 +297,19 @@ export default function RaiseInvoicePage() {
                             size="sm"
                             onClick={() => {
                               setSelectedEstimate(estimate)
-                              setLineItems(
-                                estimate.lineItems.map((item) => ({
-                                  against: item.against,
-                                  jcrNo: item.jcrNumber,
-                                  chemical: item.chemical,
-                                  uom: item.uom,
-                                  quantity: item.quantity.toString(),
-                                  rate: item.rate.toString(),
-                                })),
-                              )
+                              // Parse chemicals_used to line items
+                              if (estimate.chemicals_used && Array.isArray(estimate.chemicals_used)) {
+                                setLineItems(
+                                  estimate.chemicals_used.map((item: any) => ({
+                                    against: item.against || "",
+                                    jcrNo: estimate.jcr_number || "",
+                                    chemical: item.chemical_name || item.chemical || "",
+                                    uom: item.unit || item.uom || "",
+                                    quantity: item.quantity?.toString() || "",
+                                    rate: item.rate?.toString() || item.unit_cost?.toString() || "",
+                                  }))
+                                )
+                              }
                             }}
                           >
                             RAISE AN INVOICE
@@ -230,8 +343,8 @@ export default function RaiseInvoicePage() {
         </Button>
         <div>
           <h1 className="text-xl font-normal text-gray-600">
-            Add JCR Data For Payment request with ID: [ {selectedEstimate.estimateNumber}] For{" "}
-            {selectedEstimate.clientName}
+            Add JCR Data For Payment request with ID: [ {selectedEstimate.estimate_number}] For{" "}
+            {selectedEstimate.client_name}
           </h1>
         </div>
       </div>
@@ -240,21 +353,21 @@ export default function RaiseInvoicePage() {
         <Card>
           <CardContent className="p-6 space-y-6">
             <div className="bg-gray-100 p-3 rounded">
-              <h2 className="text-base font-medium text-gray-700">{selectedEstimate.clientName}</h2>
+              <h2 className="text-base font-medium text-gray-700">{selectedEstimate.client_name}</h2>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label className="text-sm text-gray-600">PERCENTAGE OF DISCOUNT APPLIED BY MARKETING</Label>
                 <Input
-                  value={selectedEstimate.discount === 0 ? "NO" : `${selectedEstimate.discount}%`}
+                  value={selectedEstimate.discount_percentage === 0 ? "NO" : `${selectedEstimate.discount_percentage}%`}
                   disabled
                   className="bg-gray-100 text-gray-600"
                 />
               </div>
               <div>
                 <Label className="text-sm text-gray-600">PERCENTAGE OF COMMISSION APPLIED BY MARKETING?</Label>
-                <Input value={`${selectedEstimate.commission}%`} disabled className="bg-gray-100 text-gray-600" />
+                <Input value={`${selectedEstimate.commission_rate}%`} disabled className="bg-gray-100 text-gray-600" />
               </div>
             </div>
 
@@ -282,7 +395,8 @@ export default function RaiseInvoicePage() {
                   </thead>
                   <tbody>
                     {lineItems.map((item, index) => {
-                      const isMarketingRow = index < selectedEstimate.lineItems.length
+                      const chemicalsUsedLength = selectedEstimate.chemicals_used?.length || 0
+                      const isMarketingRow = index < chemicalsUsedLength
                       return (
                         <tr key={index} className="border-b">
                           <td className="border-r p-1">
@@ -388,7 +502,7 @@ export default function RaiseInvoicePage() {
 
             <div className="flex justify-end">
               <Button type="submit" className="bg-purple-600 hover:bg-purple-700 text-white px-8">
-                Raise Invoice for {selectedEstimate.estimateNumber}
+                Raise Invoice for {selectedEstimate.estimate_number}
               </Button>
             </div>
           </CardContent>
