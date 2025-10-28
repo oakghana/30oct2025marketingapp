@@ -1,9 +1,43 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server"
 
 export async function GET() {
   try {
+    // Get authenticated user
+    const sessionSupabase = await getSupabaseServerClient()
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
+    if (!authUser) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
+
     const supabase = getSupabaseAdminClient()
+
+    // Get user profile with role and location
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("id, location_id, role:roles(name), location:locations(type)")
+      .eq("id", authUser.id)
+      .single()
+
+    if (!userProfile) {
+      return NextResponse.json({ success: false, error: "User profile not found" }, { status: 404 })
+    }
+
+    const roleName = (userProfile.role as any)?.name || ""
+    const locationType = (userProfile.location as any)?.type || ""
+    const isHeadOffice =
+      locationType === "head-office" || ["accounts", "admin", "director", "hod", "marketing-head"].includes(roleName)
+
+    let query = supabase.from("chemicals").select("*").order("created_at", { ascending: false })
+
+    // Note: Chemicals are company-wide, but if you want location filtering, add:
+    // if (!isHeadOffice && userProfile.location_id) {
+    //   query = query.eq("location_id", userProfile.location_id)
+    // }
+    // For now, chemicals are visible to all accounts staff
 
     const { data: chemicals, error } = await supabase
       .from("chemicals")

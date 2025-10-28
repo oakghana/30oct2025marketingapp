@@ -1,25 +1,80 @@
 import { NextResponse } from "next/server"
-import { getSupabaseAdminClient } from "@/lib/supabase/server"
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server"
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const invoiceId = searchParams.get("invoice_id")
 
+    // Get authenticated user
+    const sessionSupabase = await getSupabaseServerClient()
+    const {
+      data: { user: authUser },
+    } = await sessionSupabase.auth.getUser()
+
+    if (!authUser) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
+
     const supabase = getSupabaseAdminClient()
 
+    // Get user profile with role and location
+    const { data: userProfile } = await supabase
+      .from("user_profiles")
+      .select("id, location_id, role:roles(name), location:locations(type)")
+      .eq("id", authUser.id)
+      .single()
+
+    if (!userProfile) {
+      return NextResponse.json({ success: false, error: "User profile not found" }, { status: 404 })
+    }
+
+    const roleName = (userProfile.role as any)?.name || ""
+    const locationType = (userProfile.location as any)?.type || ""
+    const isHeadOffice =
+      locationType === "head-office" || ["accounts", "admin", "director", "hod", "marketing-head"].includes(roleName)
+    const userLocationId = userProfile.location_id
+
+    // First, get invoices filtered by location if needed
+    let invoiceQuery = supabase.from("invoices").select("id").eq("status", "approved")
+
+    if (!isHeadOffice && userLocationId) {
+      invoiceQuery = invoiceQuery.eq("location_id", userLocationId)
+    }
+
+    if (invoiceId) {
+      invoiceQuery = invoiceQuery.eq("id", invoiceId)
+    }
+
+    const { data: invoices, error: invoicesError } = await invoiceQuery
+
+    if (invoicesError) {
+      console.error("[v0] Error fetching invoices:", invoicesError)
+      return NextResponse.json({ success: false, error: invoicesError.message }, { status: 500 })
+    }
+
+    if (!invoices || invoices.length === 0) {
+      return NextResponse.json({ success: true, payments: [] })
+    }
+
+    const invoiceIds = invoices.map((inv) => inv.id)
+
+    // Now get payments for these invoices
     let query = supabase
       .from("payments")
       .select(`
         *,
-        invoice:invoices(invoice_number, total_amount, client:clients(name, email)),
+        invoice:invoices(
+          invoice_number, 
+          total_amount, 
+          location_id,
+          client:clients(name, email),
+          location:locations(name)
+        ),
         created_by_user:user_profiles(full_name, email)
       `)
+      .in("invoice_id", invoiceIds)
       .order("created_at", { ascending: false })
-
-    if (invoiceId) {
-      query = query.eq("invoice_id", invoiceId)
-    }
 
     const { data, error } = await query
 
