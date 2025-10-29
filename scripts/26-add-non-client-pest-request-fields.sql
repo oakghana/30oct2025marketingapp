@@ -4,6 +4,8 @@
 -- =====================================================
 
 -- Add new fields to pest_requests table for non-client users
+-- Note: Check your locations table - if locations.id is INTEGER, change assigned_location_id to INTEGER
+-- If locations.id is UUID, keep as UUID. This script assumes INTEGER based on error feedback.
 ALTER TABLE pest_requests
 ADD COLUMN IF NOT EXISTS requester_email VARCHAR(255),
 ADD COLUMN IF NOT EXISTS facility_type VARCHAR(100),
@@ -11,7 +13,7 @@ ADD COLUMN IF NOT EXISTS number_of_rooms INTEGER,
 ADD COLUMN IF NOT EXISTS custom_location_name VARCHAR(255),
 ADD COLUMN IF NOT EXISTS gps_latitude DECIMAL(10, 8),
 ADD COLUMN IF NOT EXISTS gps_longitude DECIMAL(11, 8),
-ADD COLUMN IF NOT EXISTS assigned_location_id UUID REFERENCES locations(id),
+ADD COLUMN IF NOT EXISTS assigned_location_id INTEGER REFERENCES locations(id),
 ADD COLUMN IF NOT EXISTS claimed_by UUID REFERENCES user_profiles(id),
 ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMP WITH TIME ZONE,
 ADD COLUMN IF NOT EXISTS is_from_non_staff BOOLEAN DEFAULT FALSE;
@@ -55,7 +57,7 @@ BEGIN
   RAISE NOTICE '  - custom_location_name (VARCHAR)';
   RAISE NOTICE '  - gps_latitude (DECIMAL)';
   RAISE NOTICE '  - gps_longitude (DECIMAL)';
-  RAISE NOTICE '  - assigned_location_id (UUID FK to locations)';
+  RAISE NOTICE '  - assigned_location_id (INTEGER FK to locations)';
   RAISE NOTICE '  - claimed_by (UUID FK to user_profiles)';
   RAISE NOTICE '  - claimed_at (TIMESTAMP)';
   RAISE NOTICE '  - is_from_non_staff (BOOLEAN)';
