@@ -88,6 +88,8 @@ export function PestControlFormV2() {
 
   useEffect(() => {
     const fetchLookupData = async () => {
+      const userIsNonStaff = user?.role_name === "non-staff"
+      
       try {
         console.log("[PestControlFormV2] Starting lookup data fetch...")
         
@@ -97,7 +99,7 @@ export function PestControlFormV2() {
         ]
 
         // Add additional lookups for staff users
-        if (!isNonStaff) {
+        if (!userIsNonStaff) {
           requests.push(
             fetch("/api/lookup/clients"),
             fetch("/api/lookup/departments"),
@@ -117,15 +119,15 @@ export function PestControlFormV2() {
           const locs = await locRes.json()
           setLocations(Array.isArray(locs) ? locs : Array.isArray(locs.locations) ? locs.locations : [])
         }
-        if (!isNonStaff && clientRes && clientRes.ok) {
+        if (!userIsNonStaff && clientRes && clientRes.ok) {
           const clientsData = await clientRes.json()
           setClients(Array.isArray(clientsData) ? clientsData : [])
         }
-        if (!isNonStaff && deptRes && deptRes.ok) {
+        if (!userIsNonStaff && deptRes && deptRes.ok) {
           const deptsData = await deptRes.json()
           setDepartments(Array.isArray(deptsData) ? deptsData : [])
         }
-        if (!isNonStaff && rankRes && rankRes.ok) {
+        if (!userIsNonStaff && rankRes && rankRes.ok) {
           const ranksData = await rankRes.json()
           setRanks(Array.isArray(ranksData) ? ranksData : [])
         }
@@ -142,7 +144,8 @@ export function PestControlFormV2() {
     }
 
     fetchLookupData()
-  }, [toast, isNonStaff])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.role_name])
 
   // Service management functions
   const addService = useCallback(() => {
