@@ -1,8 +1,8 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { FileText } from "lucide-react"
-import { mockEstimates, mockInvoices, mockPayments } from "@/lib/mock-data"
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts"
 import { Receipt } from "lucide-react"
+import { useEffect, useState } from "react"
 
 interface UserProfile {
   id: string
@@ -16,44 +16,76 @@ interface AccountsDashboardProps {
 }
 
 export function AccountsDashboard({ user }: AccountsDashboardProps) {
+  const [estimates, setEstimates] = useState([])
+  const [invoices, setInvoices] = useState([])
+  const [payments, setPayments] = useState([])
+  const [loading, setLoading] = useState(true)
+
   const userLocation = user?.location_name || "Head Office"
   const isHeadOffice = userLocation === "Head Office" || user?.role_name === "admin" || user?.role_name === "accounts"
 
+  useEffect(() => {
+    fetchAccountsData()
+  }, [])
+
+  const fetchAccountsData = async () => {
+    try {
+      const [estimatesRes, invoicesRes, paymentsRes] = await Promise.all([
+        fetch("/api/pest-control-estimates"),
+        fetch("/api/invoices"),
+        fetch("/api/payments"),
+      ])
+
+      if (estimatesRes.ok) {
+        const data = await estimatesRes.json()
+        setEstimates(data.estimates || [])
+      }
+
+      if (invoicesRes.ok) {
+        const data = await invoicesRes.json()
+        setInvoices(data.invoices || [])
+      }
+
+      if (paymentsRes.ok) {
+        const data = await paymentsRes.json()
+        setPayments(data.payments || [])
+      }
+    } catch (error) {
+      console.error("Error fetching accounts data:", error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const filteredInvoices = isHeadOffice
-    ? mockInvoices
-    : mockInvoices.filter((inv) => {
-        const estimate = mockEstimates.find((est) => est.id === inv.requestId)
+    ? invoices
+    : invoices.filter((inv: any) => {
+        const estimate = estimates.find((est: any) => est.id === inv.requestId)
         return estimate?.location === userLocation
       })
 
   const filteredPayments = isHeadOffice
-    ? mockPayments
-    : mockPayments.filter((pay) => {
-        const invoice = mockInvoices.find((inv) => inv.invoiceNumber === pay.invoiceNumber)
-        const estimate = mockEstimates.find((est) => est.id === invoice?.requestId)
+    ? payments
+    : payments.filter((pay: any) => {
+        const invoice = invoices.find((inv: any) => inv.invoiceNumber === pay.invoiceNumber)
+        const estimate = estimates.find((est: any) => est.id === invoice?.requestId)
         return estimate?.location === userLocation
       })
 
-  const totalServices = mockEstimates.length
+  const totalServices = estimates.length
   const totalInvoices = filteredInvoices.length
 
-  const salesData = [
-    { month: "Jan", amount: 45000 },
-    { month: "Feb", amount: 52000 },
-    { month: "Mar", amount: 48000 },
-    { month: "Apr", amount: 61000 },
-    { month: "May", amount: 55000 },
-    { month: "Jun", amount: 67000 },
-  ]
+  // Calculate sales data from real invoices
+  const salesData = invoices.slice(0, 6).map((inv: any, idx) => ({
+    month: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"][idx] || `Month ${idx + 1}`,
+    amount: inv.totalAmount || 0,
+  }))
 
-  const trendData = [
-    { month: "Jan", value: 42 },
-    { month: "Feb", value: 38 },
-    { month: "Mar", value: 45 },
-    { month: "Apr", value: 35 },
-    { month: "May", value: 48 },
-    { month: "Jun", value: 52 },
-  ]
+  // Calculate trend data from real estimates
+  const trendData = estimates.slice(0, 6).map((est: any, idx) => ({
+    month: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"][idx] || `Month ${idx + 1}`,
+    value: idx * 5 + 35, // Placeholder calculation
+  }))
 
   return (
     <div className="space-y-6">

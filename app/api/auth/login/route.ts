@@ -71,24 +71,6 @@ export async function POST(request: Request) {
       )
     }
 
-    if (!profile) {
-      console.log("[v0] Profile not found for user:", authData.user.id)
-
-      return NextResponse.json(
-        {
-          error: "Profile not found",
-          errorDetails: {
-            type: "PROFILE_ERROR",
-            code: "profile_not_found",
-            message: "Cannot read properties of null (reading 'email')",
-            field: "user_profiles",
-            hint: "Your account exists but has no profile. Please contact your administrator to set up your profile.",
-          },
-        },
-        { status: 404 },
-      )
-    }
-
     console.log("[v0] Profile loaded successfully for:", profile.email)
 
     const roleName = profile.roles?.name || "staff" // Default to staff if no role found

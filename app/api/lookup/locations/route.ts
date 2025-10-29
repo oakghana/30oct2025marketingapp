@@ -12,7 +12,7 @@ export async function GET() {
       return NextResponse.json({ error: "Failed to fetch locations" }, { status: 500 })
     }
 
-    return NextResponse.json({ locations: data || [] })
+    return NextResponse.json(data || [])
   } catch (error) {
     console.error("[v0] Locations API error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

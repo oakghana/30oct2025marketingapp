@@ -1,13 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
 import { useAuth } from "@/lib/auth-context"
-import { mockInvoices } from "@/lib/mock-data"
 import { Mail, MessageSquare } from "lucide-react"
 import Image from "next/image"
 
@@ -16,8 +15,29 @@ export default function PaymentRemindersPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([])
   const [reminderType, setReminderType] = useState<"email" | "sms">("email")
+  const [invoices, setInvoices] = useState([])
+  const [dataLoading, setDataLoading] = useState(true)
 
-  if (loading) {
+  useEffect(() => {
+    fetchInvoices()
+  }, [])
+
+  const fetchInvoices = async () => {
+    try {
+      const res = await fetch("/api/invoices")
+      if (res.ok) {
+        const data = await res.json()
+        setInvoices(data.invoices || [])
+      }
+    } catch (error) {
+      console.error("Error fetching invoices:", error)
+      setInvoices([])
+    } finally {
+      setDataLoading(false)
+    }
+  }
+
+  if (loading || dataLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">Loading...</div>
@@ -33,12 +53,12 @@ export default function PaymentRemindersPage() {
     )
   }
 
-  const overdueInvoices = mockInvoices
-    .filter((inv) => inv.status === "overdue" || inv.status === "sent" || inv.status === "partially_paid")
+  const overdueInvoices = invoices
+    .filter((inv: any) => inv.status === "overdue" || inv.status === "sent" || inv.status === "partially_paid")
     .filter(
-      (inv) =>
-        inv.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        inv.clientName.toLowerCase().includes(searchTerm.toLowerCase()),
+      (inv: any) =>
+        inv.invoiceNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        inv.clientName?.toLowerCase().includes(searchTerm.toLowerCase()),
     )
 
   const handleSelectAll = (checked: boolean) => {

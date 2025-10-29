@@ -10,75 +10,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CheckCircle, XCircle, Clock, AlertCircle } from "lucide-react"
 import { ApprovalCard } from "@/components/approvals/approval-card"
 
-const mockPendingApprovals = [
-  {
-    id: "REQ-2025-001",
-    title: "Pest Control - Head Office",
-    type: "Pest Control",
-    requestedBy: "John Mensah",
-    department: "Administration",
-    amount: "GHS 2,500",
-    priority: "High",
-    date: "2025-01-15",
-    currentLevel: "HOD",
-    description: "Urgent pest control needed for main office building due to rodent sighting.",
-  },
-  {
-    id: "REQ-2025-006",
-    title: "Client Meeting - XYZ Corp",
-    type: "Meeting",
-    requestedBy: "Sarah Osei",
-    department: "Marketing",
-    amount: "GHS 1,800",
-    priority: "Medium",
-    date: "2025-01-16",
-    currentLevel: "HOD",
-    description: "Quarterly business review meeting with key client.",
-  },
-  {
-    id: "REQ-2025-007",
-    title: "Business Cards - New Hires",
-    type: "Business Cards",
-    requestedBy: "Grace Mensah",
-    department: "HR",
-    amount: "GHS 600",
-    priority: "Low",
-    date: "2025-01-14",
-    currentLevel: "HOD",
-    description: "Business cards for 3 new employees starting next month.",
-  },
-]
-
-const mockApprovedRequests = [
-  {
-    id: "REQ-2025-002",
-    title: "Pest Control - Warehouse",
-    type: "Pest Control",
-    requestedBy: "Peter Boateng",
-    department: "Operations",
-    amount: "GHS 3,200",
-    priority: "High",
-    date: "2025-01-10",
-    approvedBy: "Director",
-    approvedDate: "2025-01-12",
-  },
-  {
-    id: "REQ-2025-003",
-    title: "Annual Conference Meeting",
-    type: "Meeting",
-    requestedBy: "Kwame Asante",
-    department: "Sales",
-    amount: "GHS 2,500",
-    priority: "Medium",
-    date: "2025-01-08",
-    approvedBy: "Director",
-    approvedDate: "2025-01-11",
-  },
-]
-
 export default function ApprovalsPage() {
   const { user, loading } = useAuth()
   const router = useRouter()
+  const [pendingApprovals, setPendingApprovals] = useState([])
+  const [approvedRequests, setApprovedRequests] = useState([])
+  const [dataLoading, setDataLoading] = useState(true)
 
   useEffect(() => {
     // Check if user has appropriate role for approvals
@@ -86,9 +23,36 @@ export default function ApprovalsPage() {
       const allowedRoles = ["admin", "director", "hod"]
       if (!allowedRoles.includes(user.role_name)) {
         router.push("/dashboard")
+      } else {
+        fetchApprovals()
       }
     }
   }, [user, loading, router])
+
+  const fetchApprovals = async () => {
+    try {
+      const [pendingRes, approvedRes] = await Promise.all([
+        fetch("/api/approvals/pending"),
+        fetch("/api/approvals/approved"),
+      ])
+
+      if (pendingRes.ok) {
+        const pendingData = await pendingRes.json()
+        setPendingApprovals(pendingData.approvals || [])
+      }
+
+      if (approvedRes.ok) {
+        const approvedData = await approvedRes.json()
+        setApprovedRequests(approvedData.approvals || [])
+      }
+    } catch (error) {
+      console.error("Error fetching approvals:", error)
+      setPendingApprovals([])
+      setApprovedRequests([])
+    } finally {
+      setDataLoading(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -121,7 +85,7 @@ export default function ApprovalsPage() {
             <Clock className="h-5 w-5 text-amber-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold text-foreground">{mockPendingApprovals.length}</div>
+            <div className="text-2xl font-bold text-foreground">{pendingApprovals.length}</div>
             <p className="text-xs text-muted-foreground mt-1">Requires action</p>
           </CardContent>
         </Card>
@@ -168,7 +132,7 @@ export default function ApprovalsPage() {
           <TabsTrigger value="pending">
             Pending
             <Badge variant="secondary" className="ml-2">
-              {mockPendingApprovals.length}
+              {pendingApprovals.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="approved">Approved</TabsTrigger>
@@ -184,9 +148,12 @@ export default function ApprovalsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {mockPendingApprovals.map((request) => (
+                {pendingApprovals.map((request: any) => (
                   <ApprovalCard key={request.id} request={request} userRole={user?.role_name || ""} />
                 ))}
+                {pendingApprovals.length === 0 && (
+                  <p className="text-center text-muted-foreground py-8">No pending approvals</p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -200,7 +167,7 @@ export default function ApprovalsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {mockApprovedRequests.map((request) => (
+                {approvedRequests.map((request: any) => (
                   <div key={request.id} className="border rounded-lg p-4">
                     <div className="flex items-center justify-between">
                       <div className="space-y-2 flex-1">
@@ -231,6 +198,9 @@ export default function ApprovalsPage() {
                     </div>
                   </div>
                 ))}
+                {approvedRequests.length === 0 && (
+                  <p className="text-center text-muted-foreground py-8">No approved requests</p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -260,10 +230,10 @@ export default function ApprovalsPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {[...mockApprovedRequests, ...mockPendingApprovals.slice(0, 2)].map((request, index) => (
+                {[...approvedRequests, ...pendingApprovals.slice(0, 2)].map((request: any, index) => (
                   <div key={request.id} className="flex items-start gap-4 border-b pb-4 last:border-0">
                     <div className="flex-shrink-0 mt-1">
-                      {index < 2 ? (
+                      {index < approvedRequests.length ? (
                         <CheckCircle className="h-5 w-5 text-success" />
                       ) : (
                         <Clock className="h-5 w-5 text-amber-600" />
@@ -280,13 +250,16 @@ export default function ApprovalsPage() {
                         {request.requestedBy} • {request.department} • {request.amount}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {index < 2
-                          ? `Approved on ${"approvedDate" in request ? request.approvedDate : ""}`
+                        {index < approvedRequests.length
+                          ? `Approved on ${request.approvedDate || ""}`
                           : `Submitted on ${request.date}`}
                       </p>
                     </div>
                   </div>
                 ))}
+                {[...approvedRequests, ...pendingApprovals].length === 0 && (
+                  <p className="text-center text-muted-foreground py-8">No approval history</p>
+                )}
               </div>
             </CardContent>
           </Card>

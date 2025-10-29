@@ -42,43 +42,29 @@ export default function HODReportsPage() {
 
   const fetchMetrics = async () => {
     try {
-      // TODO: Replace with real API call
-      // const res = await fetch(`/api/hod/reports?period=${selectedPeriod}`)
-      // const data = await res.json()
+      const res = await fetch(`/api/hod/reports?period=${selectedPeriod}`)
       
-      // Mock data for now
-      setMetrics({
-        totalRequests: 150,
-        approvedRequests: 125,
-        rejectedRequests: 15,
-        pendingRequests: 10,
-        approvalRate: 83.3,
-        averageProcessingTime: 2.5,
-        requestsByType: [
-          { type: "Pest Control", count: 45 },
-          { type: "Meeting", count: 35 },
-          { type: "Card Request", count: 30 },
-          { type: "Hotel", count: 25 },
-          { type: "Flight", count: 15 },
-        ],
-        requestsByMonth: [
-          { month: "Jan", count: 150 },
-          { month: "Dec", count: 142 },
-          { month: "Nov", count: 138 },
-          { month: "Oct", count: 125 },
-          { month: "Sep", count: 118 },
-          { month: "Aug", count: 110 },
-        ],
-        staffPerformance: [
-          { staff_name: "John Doe", requests: 45, approved: 42, pending: 3, performance: 95 },
-          { staff_name: "Jane Smith", requests: 38, approved: 35, pending: 3, performance: 92 },
-          { staff_name: "Michael Brown", requests: 32, approved: 28, pending: 4, performance: 88 },
-          { staff_name: "Sarah Wilson", requests: 35, approved: 33, pending: 2, performance: 94 },
-        ],
-      })
-      setLoading(false)
+      if (!res.ok) {
+        throw new Error("Failed to fetch report metrics")
+      }
+
+      const data = await res.json()
+      setMetrics(data)
     } catch (error) {
       console.error("Error fetching metrics:", error)
+      // Initialize with empty data structure on error
+      setMetrics({
+        totalRequests: 0,
+        approvedRequests: 0,
+        rejectedRequests: 0,
+        pendingRequests: 0,
+        approvalRate: 0,
+        averageProcessingTime: 0,
+        requestsByType: [],
+        requestsByMonth: [],
+        staffPerformance: [],
+      })
+    } finally {
       setLoading(false)
     }
   }

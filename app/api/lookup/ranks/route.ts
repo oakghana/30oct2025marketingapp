@@ -10,14 +10,24 @@ export async function GET() {
       },
     })
 
-    const { data, error } = await supabaseAdmin.from("ranks").select("id, name, level").order("level")
+    const { data, error } = await supabaseAdmin
+      .from("ranks")
+      .select("id, name, level")
+      .order("level")
 
     if (error) {
       console.error("[v0] Error fetching ranks:", error)
       return NextResponse.json({ error: "Failed to fetch ranks" }, { status: 500 })
     }
 
-    return NextResponse.json({ ranks: data || [] })
+    // Map to expected format with rank_name
+    const mapped = data?.map(rank => ({
+      id: rank.id,
+      rank_name: rank.name,
+      level: rank.level
+    })) || []
+
+    return NextResponse.json(mapped)
   } catch (error) {
     console.error("[v0] Ranks API error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

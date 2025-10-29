@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
-import { PestControlForm } from "@/components/requests/pest-control-form"
+import { PestControlFormV2 } from "@/components/requests/pest-control-form-v2"
 import { MeetingForm } from "@/components/requests/meeting-form"
 import { BusinessCardForm } from "@/components/requests/business-card-form"
 import { useAuth } from "@/lib/auth-context"
@@ -77,7 +77,7 @@ export default function NewRequestPage() {
         <CardContent>
           {isNonStaff ? (
             <div className="mt-6">
-              <PestControlForm />
+              <PestControlFormV2 />
             </div>
           ) : (
             <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -88,7 +88,7 @@ export default function NewRequestPage() {
               </TabsList>
 
               <TabsContent value="pest-control" className="mt-6">
-                <PestControlForm />
+                <PestControlFormV2 />
               </TabsContent>
 
               <TabsContent value="meeting" className="mt-6">

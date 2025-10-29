@@ -21,6 +21,28 @@ export function PestControlForm() {
   const [location, setLocation] = useState("")
   const [description, setDescription] = useState("")
 
+  // Additional fields for staff users
+  const [clientId, setClientId] = useState("")
+  const [customClientName, setCustomClientName] = useState("")
+  const [useCustomClient, setUseCustomClient] = useState(false)
+  
+  const [departmentId, setDepartmentId] = useState("")
+  const [customDepartmentName, setCustomDepartmentName] = useState("")
+  const [useCustomDepartment, setUseCustomDepartment] = useState(false)
+  
+  const [hodName, setHodName] = useState("")
+  const [contactPerson, setContactPerson] = useState("")
+  
+  const [rankId, setRankId] = useState("")
+  const [customRankName, setCustomRankName] = useState("")
+  const [useCustomRank, setUseCustomRank] = useState(false)
+  
+  const [requestedDate, setRequestedDate] = useState("")
+
+  // Service type custom input
+  const [customServiceType, setCustomServiceType] = useState("")
+  const [useCustomService, setUseCustomService] = useState(false)
+
   // Additional fields for non-staff users
   const [requesterEmail, setRequesterEmail] = useState("")
   const [facilityType, setFacilityType] = useState("")
@@ -32,6 +54,9 @@ export function PestControlForm() {
 
   const [serviceTypes, setServiceTypes] = useState<Array<{ id: number; service_name: string }>>([])
   const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [clients, setClients] = useState<Array<{ id: number; name: string }>>([])
+  const [departments, setDepartments] = useState<Array<{ id: number; department_name: string }>>([])
+  const [ranks, setRanks] = useState<Array<{ id: number; rank_name: string }>>([])
   const [loadingLookups, setLoadingLookups] = useState(true)
 
   // Check if user is non-staff
@@ -40,18 +65,60 @@ export function PestControlForm() {
   useEffect(() => {
     const fetchLookupData = async () => {
       try {
-        const [serviceRes, locRes] = await Promise.all([
+        console.log("[PestControlForm] Starting lookup data fetch...")
+        console.log("[PestControlForm] User:", user)
+        console.log("[PestControlForm] Is non-staff:", isNonStaff)
+        
+        const requests = [
           fetch("/api/lookup/service-types"),
           fetch("/api/lookup/locations"),
-        ])
+        ]
+
+        // Add additional lookups for staff users
+        if (!isNonStaff) {
+          requests.push(
+            fetch("/api/lookup/clients"),
+            fetch("/api/lookup/departments"),
+            fetch("/api/lookup/ranks")
+          )
+        }
+
+        const responses = await Promise.all(requests)
+        const [serviceRes, locRes, clientRes, deptRes, rankRes] = responses
+
+        console.log("[PestControlForm] Response statuses:", {
+          serviceTypes: serviceRes.status,
+          locations: locRes.status,
+          clients: clientRes?.status,
+          departments: deptRes?.status,
+          ranks: rankRes?.status
+        })
 
         if (serviceRes.ok) {
           const services = await serviceRes.json()
+          console.log("[PestControlForm] Service types data:", services)
           setServiceTypes(Array.isArray(services) ? services : [])
         }
         if (locRes.ok) {
           const locs = await locRes.json()
-          setLocations(Array.isArray(locs.locations) ? locs.locations : [])
+          console.log("[PestControlForm] Locations data:", locs)
+          // Handle both formats: direct array or wrapped in {locations: data}
+          setLocations(Array.isArray(locs) ? locs : Array.isArray(locs.locations) ? locs.locations : [])
+        }
+        if (!isNonStaff && clientRes && clientRes.ok) {
+          const clientsData = await clientRes.json()
+          console.log("[PestControlForm] Clients data:", clientsData)
+          setClients(Array.isArray(clientsData) ? clientsData : [])
+        }
+        if (!isNonStaff && deptRes && deptRes.ok) {
+          const deptsData = await deptRes.json()
+          console.log("[PestControlForm] Departments data:", deptsData)
+          setDepartments(Array.isArray(deptsData) ? deptsData : [])
+        }
+        if (!isNonStaff && rankRes && rankRes.ok) {
+          const ranksData = await rankRes.json()
+          console.log("[PestControlForm] Ranks data:", ranksData)
+          setRanks(Array.isArray(ranksData) ? ranksData : [])
         }
       } catch (error) {
         console.error("[v0] Error fetching lookup data:", error)
@@ -66,7 +133,7 @@ export function PestControlForm() {
     }
 
     fetchLookupData()
-  }, [toast])
+  }, [toast, isNonStaff])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -85,15 +152,41 @@ export function PestControlForm() {
     try {
       const requestData: any = {
         requested_by: user.id,
-        service_type: serviceType,
+        service_type: useCustomService ? customServiceType : serviceType,
         description: description,
         priority: priority,
         status: "pending",
       }
 
-      // For staff users, location_id is required
+      // For staff users, location_id and additional fields are required
       if (!isNonStaff) {
         requestData.location_id = Number.parseInt(location)
+        
+        // Use custom client name if provided, otherwise use client_id
+        if (useCustomClient) {
+          requestData.custom_client_name = customClientName
+        } else {
+          requestData.client_id = Number.parseInt(clientId)
+        }
+        
+        // Use custom department name if provided, otherwise use department_id
+        if (useCustomDepartment) {
+          requestData.custom_department_name = customDepartmentName
+        } else {
+          requestData.department_id = Number.parseInt(departmentId)
+        }
+        
+        requestData.hod_name = hodName
+        requestData.contact_person = contactPerson
+        
+        // Use custom rank name if provided, otherwise use rank_id
+        if (useCustomRank) {
+          requestData.custom_rank_name = customRankName
+        } else {
+          requestData.rank_id = Number.parseInt(rankId)
+        }
+        
+        requestData.requested_service_date = requestedDate
       } else {
         // For non-staff users, add additional fields
         requestData.is_from_non_staff = true
@@ -157,6 +250,187 @@ export function PestControlForm() {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+        )}
+
+        {/* Client Selection - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="client">Client *</Label>
+              <button
+                type="button"
+                onClick={() => setUseCustomClient(!useCustomClient)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {useCustomClient ? "Select from list" : "Enter custom"}
+              </button>
+            </div>
+            {useCustomClient ? (
+              <Input
+                id="client"
+                type="text"
+                placeholder="Enter client name"
+                value={customClientName}
+                onChange={(e) => setCustomClientName(e.target.value)}
+                required
+              />
+            ) : (
+              <Select value={clientId} onValueChange={setClientId} disabled={loadingLookups} required={!useCustomClient}>
+                <SelectTrigger id="client">
+                  <SelectValue placeholder={loadingLookups ? "Loading clients..." : "Select client"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {clients.length === 0 && !loadingLookups && (
+                    <div className="p-2 text-sm text-muted-foreground">No clients available</div>
+                  )}
+                  {clients.map((client) => (
+                    <SelectItem key={client.id} value={client.id.toString()}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {useCustomClient ? "Enter a new client name" : "Select from existing clients or click 'Enter custom'"}
+            </p>
+          </div>
+        )}
+
+        {/* Department - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="department">Department *</Label>
+              <button
+                type="button"
+                onClick={() => setUseCustomDepartment(!useCustomDepartment)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {useCustomDepartment ? "Select from list" : "Enter custom"}
+              </button>
+            </div>
+            {useCustomDepartment ? (
+              <Input
+                id="department"
+                type="text"
+                placeholder="Enter department name"
+                value={customDepartmentName}
+                onChange={(e) => setCustomDepartmentName(e.target.value)}
+                required
+              />
+            ) : (
+              <Select value={departmentId} onValueChange={setDepartmentId} disabled={loadingLookups} required={!useCustomDepartment}>
+                <SelectTrigger id="department">
+                  <SelectValue placeholder={loadingLookups ? "Loading departments..." : "Select department"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {departments.length === 0 && !loadingLookups && (
+                    <div className="p-2 text-sm text-muted-foreground">No departments available</div>
+                  )}
+                  {departments.map((dept) => (
+                    <SelectItem key={dept.id} value={dept.id.toString()}>
+                      {dept.department_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {useCustomDepartment ? "Enter a new department name" : "Select from existing departments or click 'Enter custom'"}
+            </p>
+          </div>
+        )}
+
+        {/* HOD Name - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="hod-name">Head of Department Name *</Label>
+            <Input
+              id="hod-name"
+              type="text"
+              placeholder="e.g., John Mensah"
+              value={hodName}
+              onChange={(e) => setHodName(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
+        {/* Contact Person - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="contact-person">Contact Person *</Label>
+            <Input
+              id="contact-person"
+              type="text"
+              placeholder="e.g., Sarah Osei"
+              value={contactPerson}
+              onChange={(e) => setContactPerson(e.target.value)}
+              required
+            />
+          </div>
+        )}
+
+        {/* Rank - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="rank">Rank/Designation *</Label>
+              <button
+                type="button"
+                onClick={() => setUseCustomRank(!useCustomRank)}
+                className="text-xs text-blue-600 hover:underline"
+              >
+                {useCustomRank ? "Select from list" : "Enter custom"}
+              </button>
+            </div>
+            {useCustomRank ? (
+              <Input
+                id="rank"
+                type="text"
+                placeholder="Enter rank/designation"
+                value={customRankName}
+                onChange={(e) => setCustomRankName(e.target.value)}
+                required
+              />
+            ) : (
+              <Select value={rankId} onValueChange={setRankId} disabled={loadingLookups} required={!useCustomRank}>
+                <SelectTrigger id="rank">
+                  <SelectValue placeholder={loadingLookups ? "Loading ranks..." : "Select rank"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {ranks.length === 0 && !loadingLookups && (
+                    <div className="p-2 text-sm text-muted-foreground">No ranks available</div>
+                  )}
+                  {ranks.map((rank) => (
+                    <SelectItem key={rank.id} value={rank.id.toString()}>
+                      {rank.rank_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <p className="text-xs text-muted-foreground">
+              {useCustomRank ? "Enter a new rank/designation" : "Select from existing ranks or click 'Enter custom'"}
+            </p>
+          </div>
+        )}
+
+        {/* Requested Service Date - Only for staff users */}
+        {!isNonStaff && (
+          <div className="space-y-2">
+            <Label htmlFor="requested-date">Requested Service Date *</Label>
+            <Input
+              id="requested-date"
+              type="date"
+              value={requestedDate}
+              onChange={(e) => setRequestedDate(e.target.value)}
+              required
+              min={new Date().toISOString().split('T')[0]}
+            />
+            <p className="text-xs text-muted-foreground">When would you like the service to be performed?</p>
           </div>
         )}
 
@@ -248,19 +522,45 @@ export function PestControlForm() {
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="service-type">Service Type *</Label>
-          <Select value={serviceType} onValueChange={setServiceType} disabled={loadingLookups} required>
-            <SelectTrigger id="service-type">
-              <SelectValue placeholder={loadingLookups ? "Loading..." : "Select service type"} />
-            </SelectTrigger>
-            <SelectContent>
-              {serviceTypes.map((service) => (
-                <SelectItem key={service.id} value={service.service_name}>
-                  {service.service_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="service-type">Service Type *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomService(!useCustomService)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomService ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomService ? (
+            <Input
+              id="service-type"
+              type="text"
+              placeholder="Enter service type"
+              value={customServiceType}
+              onChange={(e) => setCustomServiceType(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={serviceType} onValueChange={setServiceType} disabled={loadingLookups} required={!useCustomService}>
+              <SelectTrigger id="service-type">
+                <SelectValue placeholder={loadingLookups ? "Loading..." : "Select service type"} />
+              </SelectTrigger>
+              <SelectContent>
+                {serviceTypes.length === 0 && !loadingLookups && (
+                  <div className="p-2 text-sm text-muted-foreground">No service types available</div>
+                )}
+                {serviceTypes.map((service) => (
+                  <SelectItem key={service.id} value={service.service_name}>
+                    {service.service_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomService ? "Enter a custom service type" : "Select from existing services or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">

@@ -20,6 +20,16 @@ export function BusinessCardForm() {
   const [cardType, setCardType] = useState("")
   const [urgency, setUrgency] = useState("")
 
+  // Custom input states
+  const [useCustomDepartment, setUseCustomDepartment] = useState(false)
+  const [customDepartmentName, setCustomDepartmentName] = useState("")
+  const [useCustomQuantity, setUseCustomQuantity] = useState(false)
+  const [customQuantity, setCustomQuantity] = useState("")
+  const [useCustomCardType, setUseCustomCardType] = useState(false)
+  const [customCardType, setCustomCardType] = useState("")
+  const [useCustomUrgency, setUseCustomUrgency] = useState(false)
+  const [customUrgency, setCustomUrgency] = useState("")
+
   const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([])
   const [loadingDepartments, setLoadingDepartments] = useState(true)
 
@@ -75,34 +85,83 @@ export function BusinessCardForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="department">Department</Label>
-          <Select value={department} onValueChange={setDepartment} disabled={loadingDepartments}>
-            <SelectTrigger id="department">
-              <SelectValue placeholder={loadingDepartments ? "Loading..." : "Select department"} />
-            </SelectTrigger>
-            <SelectContent>
-              {departments.map((dept) => (
-                <SelectItem key={dept.id} value={dept.id.toString()}>
-                  {dept.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="department">Department *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomDepartment(!useCustomDepartment)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomDepartment ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomDepartment ? (
+            <Input
+              id="department"
+              type="text"
+              placeholder="Enter custom department"
+              value={customDepartmentName}
+              onChange={(e) => setCustomDepartmentName(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={department} onValueChange={setDepartment} disabled={loadingDepartments} required={!useCustomDepartment}>
+              <SelectTrigger id="department">
+                <SelectValue placeholder={loadingDepartments ? "Loading..." : "Select department"} />
+              </SelectTrigger>
+              <SelectContent>
+                {departments.length === 0 && !loadingDepartments && (
+                  <div className="p-2 text-sm text-muted-foreground">No departments available</div>
+                )}
+                {departments.map((dept) => (
+                  <SelectItem key={dept.id} value={dept.id.toString()}>
+                    {dept.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomDepartment ? "Enter a new department name" : "Select from existing departments or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="quantity">Quantity</Label>
-          <Select value={quantity} onValueChange={setQuantity}>
-            <SelectTrigger id="quantity">
-              <SelectValue placeholder="Select quantity" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="100">100 cards</SelectItem>
-              <SelectItem value="250">250 cards</SelectItem>
-              <SelectItem value="500">500 cards</SelectItem>
-              <SelectItem value="1000">1000 cards</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="quantity">Quantity *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomQuantity(!useCustomQuantity)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomQuantity ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomQuantity ? (
+            <Input
+              id="quantity"
+              type="text"
+              placeholder="Enter custom quantity"
+              value={customQuantity}
+              onChange={(e) => setCustomQuantity(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={quantity} onValueChange={setQuantity} required={!useCustomQuantity}>
+              <SelectTrigger id="quantity">
+                <SelectValue placeholder="Select quantity" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="100">100 cards</SelectItem>
+                <SelectItem value="250">250 cards</SelectItem>
+                <SelectItem value="500">500 cards</SelectItem>
+                <SelectItem value="1000">1000 cards</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomQuantity ? "Enter a custom quantity" : "Select from standard quantities or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">
@@ -116,32 +175,78 @@ export function BusinessCardForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="card-type">Card Type</Label>
-          <Select value={cardType} onValueChange={setCardType}>
-            <SelectTrigger id="card-type">
-              <SelectValue placeholder="Select card type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="standard">Standard (Matte)</SelectItem>
-              <SelectItem value="glossy">Glossy Finish</SelectItem>
-              <SelectItem value="premium">Premium (Textured)</SelectItem>
-              <SelectItem value="embossed">Embossed</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="card-type">Card Type *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomCardType(!useCustomCardType)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomCardType ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomCardType ? (
+            <Input
+              id="card-type"
+              type="text"
+              placeholder="Enter custom card type"
+              value={customCardType}
+              onChange={(e) => setCustomCardType(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={cardType} onValueChange={setCardType} required={!useCustomCardType}>
+              <SelectTrigger id="card-type">
+                <SelectValue placeholder="Select card type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="standard">Standard (Matte)</SelectItem>
+                <SelectItem value="glossy">Glossy Finish</SelectItem>
+                <SelectItem value="premium">Premium (Textured)</SelectItem>
+                <SelectItem value="embossed">Embossed</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomCardType ? "Enter a custom card type" : "Select from available types or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="urgency">Urgency</Label>
-          <Select value={urgency} onValueChange={setUrgency}>
-            <SelectTrigger id="urgency">
-              <SelectValue placeholder="Select urgency" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="standard">Standard (2 weeks)</SelectItem>
-              <SelectItem value="rush">Rush (1 week)</SelectItem>
-              <SelectItem value="urgent">Urgent (3 days)</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="urgency">Urgency *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomUrgency(!useCustomUrgency)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomUrgency ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomUrgency ? (
+            <Input
+              id="urgency"
+              type="text"
+              placeholder="Enter custom urgency"
+              value={customUrgency}
+              onChange={(e) => setCustomUrgency(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={urgency} onValueChange={setUrgency} required={!useCustomUrgency}>
+              <SelectTrigger id="urgency">
+                <SelectValue placeholder="Select urgency" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="standard">Standard (2 weeks)</SelectItem>
+                <SelectItem value="rush">Rush (1 week)</SelectItem>
+                <SelectItem value="urgent">Urgent (3 days)</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomUrgency ? "Enter a custom urgency level" : "Select from available options or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2 md:col-span-2">

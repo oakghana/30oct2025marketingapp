@@ -63,101 +63,32 @@ export default function HODPerformancePage() {
 
   const fetchPerformanceData = async () => {
     try {
-      // TODO: Replace with real API call
-      // const res = await fetch("/api/hod/performance")
-      // const data = await res.json()
+      const res = await fetch("/api/hod/performance")
+      
+      if (!res.ok) {
+        throw new Error("Failed to fetch performance data")
+      }
 
-      // Mock data
-      setMetrics({
-        averagePerformance: 91.5,
-        totalRequests: 150,
-        teamApprovalRate: 87.3,
-        topPerformer: "Sarah Wilson",
-        needsAttention: 2,
+      const data = await res.json()
+      setMetrics(data.metrics || {
+        averagePerformance: 0,
+        totalRequests: 0,
+        teamApprovalRate: 0,
+        topPerformer: "",
+        needsAttention: 0,
       })
-
-      setStaff([
-        {
-          id: "1",
-          full_name: "Sarah Wilson",
-          staff_number: "STF004",
-          role_display_name: "Senior Officer",
-          department_name: "Marketing",
-          location_name: "Tamale",
-          requests_submitted: 45,
-          requests_approved: 42,
-          requests_pending: 2,
-          requests_rejected: 1,
-          approval_rate: 93.3,
-          average_processing_time: 2.1,
-          performance_score: 96,
-          trend: "up",
-          monthly_target: 40,
-          monthly_achieved: 45,
-          last_activity: "2 hours ago",
-        },
-        {
-          id: "2",
-          full_name: "John Doe",
-          staff_number: "STF001",
-          role_display_name: "Officer",
-          department_name: "Marketing",
-          location_name: "Accra",
-          requests_submitted: 42,
-          requests_approved: 38,
-          requests_pending: 3,
-          requests_rejected: 1,
-          approval_rate: 90.5,
-          average_processing_time: 2.3,
-          performance_score: 95,
-          trend: "up",
-          monthly_target: 35,
-          monthly_achieved: 42,
-          last_activity: "5 hours ago",
-        },
-        {
-          id: "3",
-          full_name: "Jane Smith",
-          staff_number: "STF002",
-          role_display_name: "Senior Officer",
-          department_name: "Marketing",
-          location_name: "Kumasi",
-          requests_submitted: 38,
-          requests_approved: 34,
-          requests_pending: 2,
-          requests_rejected: 2,
-          approval_rate: 89.5,
-          average_processing_time: 2.5,
-          performance_score: 92,
-          trend: "stable",
-          monthly_target: 35,
-          monthly_achieved: 38,
-          last_activity: "1 day ago",
-        },
-        {
-          id: "4",
-          full_name: "Michael Brown",
-          staff_number: "STF003",
-          role_display_name: "Officer",
-          department_name: "Marketing",
-          location_name: "Takoradi",
-          requests_submitted: 25,
-          requests_approved: 20,
-          requests_pending: 3,
-          requests_rejected: 2,
-          approval_rate: 80.0,
-          average_processing_time: 3.2,
-          performance_score: 82,
-          trend: "down",
-          monthly_target: 30,
-          monthly_achieved: 25,
-          last_activity: "3 days ago",
-        },
-      ])
-
-      setLoading(false)
+      setStaff(data.staff || [])
     } catch (error) {
       console.error("Error fetching performance data:", error)
+      setMetrics({
+        averagePerformance: 0,
+        totalRequests: 0,
+        teamApprovalRate: 0,
+        topPerformer: "",
+        needsAttention: 0,
+      })
+      setStaff([])
+    } finally {
       setLoading(false)
     }
   }

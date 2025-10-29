@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { useAuth } from "@/lib/auth-context"
-import PestControlForm from "@/components/requests/pest-control-form"
+import { PestControlFormV2 } from "@/components/requests/pest-control-form-v2"
 
 export default function NewPestRequestPage() {
   const { user, loading } = useAuth()
@@ -59,7 +59,7 @@ export default function NewPestRequestPage() {
           <CardDescription>Fill in the details for your pest control service request</CardDescription>
         </CardHeader>
         <CardContent>
-          <PestControlForm />
+          <PestControlFormV2 />
         </CardContent>
       </Card>
     </div>

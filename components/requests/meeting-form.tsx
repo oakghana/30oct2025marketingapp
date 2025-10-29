@@ -19,29 +19,47 @@ export function MeetingForm() {
   const [duration, setDuration] = useState("")
   const [location, setLocation] = useState("")
 
+  // Custom input states
+  const [useCustomLocation, setUseCustomLocation] = useState(false)
+  const [customLocationName, setCustomLocationName] = useState("")
+  const [useCustomMeetingType, setUseCustomMeetingType] = useState(false)
+  const [customMeetingType, setCustomMeetingType] = useState("")
+  const [useCustomDuration, setUseCustomDuration] = useState(false)
+  const [customDuration, setCustomDuration] = useState("")
+
   const [locations, setLocations] = useState<Array<{ id: number; name: string; region: string }>>([])
+  const [meetingTypes, setMeetingTypes] = useState<Array<{ id: number; name: string }>>([])
   const [loadingLocations, setLoadingLocations] = useState(true)
+  const [loadingMeetingTypes, setLoadingMeetingTypes] = useState(true)
 
   useEffect(() => {
-    const fetchLocations = async () => {
+    const fetchLookupData = async () => {
       try {
-        const response = await fetch("/api/lookup/locations")
-        if (response.ok) {
-          setLocations(await response.json())
+        const [locationsResponse, meetingTypesResponse] = await Promise.all([
+          fetch("/api/lookup/locations"),
+          fetch("/api/lookup/meeting-types"),
+        ])
+
+        if (locationsResponse.ok) {
+          setLocations(await locationsResponse.json())
+        }
+        if (meetingTypesResponse.ok) {
+          setMeetingTypes(await meetingTypesResponse.json())
         }
       } catch (error) {
-        console.error("[v0] Error fetching locations:", error)
+        console.error("[v0] Error fetching lookup data:", error)
         toast({
           title: "Warning",
-          description: "Unable to load locations",
+          description: "Unable to load some dropdown options",
           variant: "destructive",
         })
       } finally {
         setLoadingLocations(false)
+        setLoadingMeetingTypes(false)
       }
     }
 
-    fetchLocations()
+    fetchLookupData()
   }, [toast])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -69,19 +87,45 @@ export function MeetingForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="meeting-type">Meeting Type</Label>
-          <Select value={meetingType} onValueChange={setMeetingType}>
-            <SelectTrigger id="meeting-type">
-              <SelectValue placeholder="Select meeting type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="initial">Initial Consultation</SelectItem>
-              <SelectItem value="follow-up">Follow-up Meeting</SelectItem>
-              <SelectItem value="presentation">Service Presentation</SelectItem>
-              <SelectItem value="review">Quarterly Review</SelectItem>
-              <SelectItem value="contract">Contract Discussion</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="meeting-type">Meeting Type *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomMeetingType(!useCustomMeetingType)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomMeetingType ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomMeetingType ? (
+            <Input
+              id="meeting-type"
+              type="text"
+              placeholder="Enter custom meeting type"
+              value={customMeetingType}
+              onChange={(e) => setCustomMeetingType(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={meetingType} onValueChange={setMeetingType} disabled={loadingMeetingTypes} required={!useCustomMeetingType}>
+              <SelectTrigger id="meeting-type">
+                <SelectValue placeholder={loadingMeetingTypes ? "Loading..." : "Select meeting type"} />
+              </SelectTrigger>
+              <SelectContent>
+                {meetingTypes.length === 0 && !loadingMeetingTypes && (
+                  <div className="p-2 text-sm text-muted-foreground">No meeting types available</div>
+                )}
+                {meetingTypes.map((type) => (
+                  <SelectItem key={type.id} value={type.id.toString()}>
+                    {type.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomMeetingType ? "Enter a new meeting type" : "Select from existing types or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">
@@ -95,35 +139,84 @@ export function MeetingForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="location">Location</Label>
-          <Select value={location} onValueChange={setLocation} disabled={loadingLocations}>
-            <SelectTrigger id="location">
-              <SelectValue placeholder={loadingLocations ? "Loading..." : "Select location"} />
-            </SelectTrigger>
-            <SelectContent>
-              {locations.map((loc) => (
-                <SelectItem key={loc.id} value={loc.id.toString()}>
-                  {loc.name} {loc.region && `(${loc.region})`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="location">Location *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomLocation(!useCustomLocation)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomLocation ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomLocation ? (
+            <Input
+              id="location"
+              type="text"
+              placeholder="Enter custom location"
+              value={customLocationName}
+              onChange={(e) => setCustomLocationName(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={location} onValueChange={setLocation} disabled={loadingLocations} required={!useCustomLocation}>
+              <SelectTrigger id="location">
+                <SelectValue placeholder={loadingLocations ? "Loading..." : "Select location"} />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.length === 0 && !loadingLocations && (
+                  <div className="p-2 text-sm text-muted-foreground">No locations available</div>
+                )}
+                {locations.map((loc) => (
+                  <SelectItem key={loc.id} value={loc.id.toString()}>
+                    {loc.name} {loc.region && `(${loc.region})`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomLocation ? "Enter a new location name" : "Select from existing locations or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="duration">Expected Duration (hours)</Label>
-          <Select value={duration} onValueChange={setDuration}>
-            <SelectTrigger id="duration">
-              <SelectValue placeholder="Select duration" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="0.5">30 minutes</SelectItem>
-              <SelectItem value="1">1 hour</SelectItem>
-              <SelectItem value="1.5">1.5 hours</SelectItem>
-              <SelectItem value="2">2 hours</SelectItem>
-              <SelectItem value="3">3 hours</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="duration">Expected Duration (hours) *</Label>
+            <button
+              type="button"
+              onClick={() => setUseCustomDuration(!useCustomDuration)}
+              className="text-xs text-blue-600 hover:underline"
+            >
+              {useCustomDuration ? "Select from list" : "Enter custom"}
+            </button>
+          </div>
+          {useCustomDuration ? (
+            <Input
+              id="duration"
+              type="text"
+              placeholder="Enter custom duration (e.g., 2.5 hours)"
+              value={customDuration}
+              onChange={(e) => setCustomDuration(e.target.value)}
+              required
+            />
+          ) : (
+            <Select value={duration} onValueChange={setDuration} required={!useCustomDuration}>
+              <SelectTrigger id="duration">
+                <SelectValue placeholder="Select duration" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0.5">30 minutes</SelectItem>
+                <SelectItem value="1">1 hour</SelectItem>
+                <SelectItem value="1.5">1.5 hours</SelectItem>
+                <SelectItem value="2">2 hours</SelectItem>
+                <SelectItem value="3">3 hours</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {useCustomDuration ? "Enter a custom duration" : "Select from existing durations or click 'Enter custom'"}
+          </p>
         </div>
 
         <div className="space-y-2">

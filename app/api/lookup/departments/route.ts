@@ -10,14 +10,24 @@ export async function GET() {
       },
     })
 
-    const { data, error } = await supabaseAdmin.from("departments").select("id, name, description").order("name")
+    const { data, error } = await supabaseAdmin
+      .from("departments")
+      .select("id, name, description")
+      .order("name")
 
     if (error) {
       console.error("[v0] Error fetching departments:", error)
       return NextResponse.json({ error: "Failed to fetch departments" }, { status: 500 })
     }
 
-    return NextResponse.json({ departments: data || [] })
+    // Map to expected format with department_name
+    const mapped = data?.map(dept => ({
+      id: dept.id,
+      department_name: dept.name,
+      description: dept.description
+    })) || []
+
+    return NextResponse.json(mapped)
   } catch (error) {
     console.error("[v0] Departments API error:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

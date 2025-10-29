@@ -61,93 +61,105 @@ export default function HODRequestsPage() {
 
   const fetchRequests = async () => {
     try {
-      // TODO: Replace with real API call
-      // const res = await fetch("/api/hod/requests")
-      // const data = await res.json()
+      // Fetch real data from APIs
+      const [pestRes, meetingRes, cardRes, flightRes, hotelRes] = await Promise.all([
+        fetch("/api/pest-requests"),
+        fetch("/api/meeting-requests"),
+        fetch("/api/card-requests"),
+        fetch("/api/flight-requests"),
+        fetch("/api/hotel-requests"),
+      ])
 
-      // Mock data
-      const mockRequests: Request[] = [
-        {
-          id: "1",
-          type: "pest",
-          reference_number: "PEST-2025-001",
-          title: "Pest Control Service - Warehouse A",
-          submitted_by: "John Doe",
-          staff_number: "STF001",
-          department: "Marketing",
-          location: "Accra",
-          status: "pending",
-          submitted_date: "2025-01-15",
-          priority: "high",
-          description: "Urgent pest control needed for warehouse facility",
-          details: { service_type: "Fumigation", area: "Warehouse A", frequency: "One-time" },
-        },
-        {
-          id: "2",
-          type: "meeting",
-          reference_number: "MTG-2025-005",
-          title: "Regional Marketing Strategy Meeting",
-          submitted_by: "Jane Smith",
-          staff_number: "STF002",
-          department: "Marketing",
-          location: "Kumasi",
-          status: "approved",
-          submitted_date: "2025-01-14",
+      const pestData = pestRes.ok ? await pestRes.json() : { requests: [] }
+      const meetingData = meetingRes.ok ? await meetingRes.json() : { requests: [] }
+      const cardData = cardRes.ok ? await cardRes.json() : { requests: [] }
+      const flightData = flightRes.ok ? await flightRes.json() : { requests: [] }
+      const hotelData = hotelRes.ok ? await hotelRes.json() : { requests: [] }
+
+      // Transform and combine all requests
+      const allRequests: Request[] = [
+        ...(Array.isArray(pestData.requests) ? pestData.requests.map((r: any) => ({
+          id: r.id,
+          type: "pest" as const,
+          reference_number: r.request_number || `PEST-${r.id}`,
+          title: `Pest Control - ${r.service_type || "Service"}`,
+          submitted_by: r.requested_by_user?.full_name || "Unknown",
+          staff_number: r.requested_by_user?.staff_number || "N/A",
+          department: r.requested_by_user?.department_name || "N/A",
+          location: r.location?.name || "N/A",
+          status: r.status || "pending",
+          submitted_date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : "",
+          priority: r.priority || "medium",
+          description: r.description || "",
+          details: { service_type: r.service_type, client: r.client?.name },
+        })) : []),
+        ...(Array.isArray(meetingData.requests) ? meetingData.requests.map((r: any) => ({
+          id: r.id,
+          type: "meeting" as const,
+          reference_number: r.request_number || `MTG-${r.id}`,
+          title: r.title || "Meeting Request",
+          submitted_by: r.requested_by_user?.full_name || "Unknown",
+          staff_number: r.requested_by_user?.staff_number || "N/A",
+          department: r.requested_by_user?.department_name || "N/A",
+          location: r.location || "N/A",
+          status: r.status || "pending",
+          submitted_date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : "",
+          priority: r.priority || "medium",
+          description: r.description || "",
+          details: { meeting_date: r.meeting_date, attendees: r.attendees },
+        })) : []),
+        ...(Array.isArray(cardData.requests) ? cardData.requests.map((r: any) => ({
+          id: r.id,
+          type: "card" as const,
+          reference_number: r.request_number || `CARD-${r.id}`,
+          title: "Business Card Request",
+          submitted_by: r.requested_by_user?.full_name || "Unknown",
+          staff_number: r.requested_by_user?.staff_number || "N/A",
+          department: r.requested_by_user?.department_name || "N/A",
+          location: r.location?.name || "N/A",
+          status: r.status || "pending",
+          submitted_date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : "",
           priority: "medium",
-          description: "Quarterly strategy review meeting",
-          details: { meeting_date: "2025-01-20", attendees: 8, venue: "Conference Room B" },
-        },
-        {
-          id: "3",
-          type: "hotel",
-          reference_number: "HTL-2025-012",
-          title: "Hotel Booking - Client Visit",
-          submitted_by: "Michael Brown",
-          staff_number: "STF003",
-          department: "Marketing",
-          location: "Takoradi",
-          status: "pending",
-          submitted_date: "2025-01-13",
-          priority: "medium",
-          description: "2-night hotel booking for client meeting",
-          details: { check_in: "2025-01-25", check_out: "2025-01-27", guests: 2 },
-        },
-        {
-          id: "4",
-          type: "flight",
-          reference_number: "FLT-2025-008",
-          title: "Flight Booking - Tamale to Accra",
-          submitted_by: "Sarah Wilson",
-          staff_number: "STF004",
-          department: "Marketing",
-          location: "Tamale",
-          status: "approved",
-          submitted_date: "2025-01-12",
+          description: r.purpose || "",
+          details: { quantity: r.quantity, design_type: r.design_type },
+        })) : []),
+        ...(Array.isArray(flightData.requests) ? flightData.requests.map((r: any) => ({
+          id: r.id,
+          type: "flight" as const,
+          reference_number: r.request_number || `FLIGHT-${r.id}`,
+          title: `Flight - ${r.destination || "Travel"}`,
+          submitted_by: r.requested_by_user?.full_name || "Unknown",
+          staff_number: r.requested_by_user?.staff_number || "N/A",
+          department: r.requested_by_user?.department_name || "N/A",
+          location: "N/A",
+          status: r.status || "pending",
+          submitted_date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : "",
           priority: "high",
-          description: "Urgent flight for head office meeting",
-          details: { departure: "2025-01-18", return: "2025-01-19", class: "Economy" },
-        },
-        {
-          id: "5",
-          type: "card",
-          reference_number: "CRD-2025-003",
-          title: "Fuel Card Request",
-          submitted_by: "John Doe",
-          staff_number: "STF001",
-          department: "Marketing",
-          location: "Accra",
-          status: "rejected",
-          submitted_date: "2025-01-10",
-          priority: "low",
-          description: "Monthly fuel card allocation",
-          details: { card_type: "Fuel", amount: 500, duration: "1 month" },
-        },
+          description: r.purpose || "",
+          details: { destination: r.destination, departure_date: r.departure_date },
+        })) : []),
+        ...(Array.isArray(hotelData.requests) ? hotelData.requests.map((r: any) => ({
+          id: r.id,
+          type: "hotel" as const,
+          reference_number: r.request_number || `HOTEL-${r.id}`,
+          title: `Hotel - ${r.hotel_name || "Accommodation"}`,
+          submitted_by: r.requested_by_user?.full_name || "Unknown",
+          staff_number: r.requested_by_user?.staff_number || "N/A",
+          department: r.requested_by_user?.department_name || "N/A",
+          location: r.hotel_location || "N/A",
+          status: r.status || "pending",
+          submitted_date: r.created_at ? new Date(r.created_at).toISOString().split('T')[0] : "",
+          priority: "medium",
+          description: r.purpose || "",
+          details: { hotel_name: r.hotel_name, check_in: r.check_in_date, check_out: r.check_out_date },
+        })) : []),
       ]
 
-      setRequests(mockRequests)
-      setLoading(false)
+      setRequests(allRequests)
     } catch (error) {
       console.error("Error fetching requests:", error)
+      setRequests([])
+    } finally {
       setLoading(false)
     }
   }
