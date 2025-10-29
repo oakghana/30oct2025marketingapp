@@ -151,7 +151,7 @@ async function handleBulkExport(supabase: any, tableName: string, ids: number[],
     `"${(req.description || req.purpose || "").replace(/"/g, '""')}"`,
   ])
 
-  const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n")
+  const csvContent = [headers.join(","), ...rows.map((row: any[]) => row.join(","))].join("\n")
 
   return new NextResponse(csvContent, {
     headers: {

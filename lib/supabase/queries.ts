@@ -561,14 +561,14 @@ export async function getPaymentSummary() {
 
   if (!payments) return null
 
-  const totalRevenue = payments.reduce((sum, p) => sum + (p.amount || 0), 0)
-  const completedPayments = payments.filter((p) => p.status === "completed")
-  const pendingPayments = payments.filter((p) => p.status === "pending")
+  const totalRevenue = payments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0)
+  const completedPayments = payments.filter((p: any) => p.status === "completed")
+  const pendingPayments = payments.filter((p: any) => p.status === "pending")
 
   return {
     totalRevenue,
-    completedRevenue: completedPayments.reduce((sum, p) => sum + (p.amount || 0), 0),
-    pendingRevenue: pendingPayments.reduce((sum, p) => sum + (p.amount || 0), 0),
+    completedRevenue: completedPayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0),
+    pendingRevenue: pendingPayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0),
     totalPayments: payments.length,
     completedPayments: completedPayments.length,
     pendingPayments: pendingPayments.length,

@@ -61,15 +61,15 @@ export function AccountsDashboard({ user }: AccountsDashboardProps) {
     ? invoices
     : invoices.filter((inv: any) => {
         const estimate = estimates.find((est: any) => est.id === inv.requestId)
-        return estimate?.location === userLocation
+        return (estimate as any)?.location === userLocation
       })
 
   const filteredPayments = isHeadOffice
     ? payments
     : payments.filter((pay: any) => {
         const invoice = invoices.find((inv: any) => inv.invoiceNumber === pay.invoiceNumber)
-        const estimate = estimates.find((est: any) => est.id === invoice?.requestId)
-        return estimate?.location === userLocation
+        const estimate = estimates.find((est: any) => est.id === (invoice as any)?.requestId)
+        return (estimate as any)?.location === userLocation
       })
 
   const totalServices = estimates.length

@@ -231,9 +231,9 @@ export default function PestRequestsPage() {
         {stages.map((stage, index) => (
           <div key={index} className="flex items-center">
             {stage.completed ? (
-              <CheckCircle2 className="h-4 w-4 text-green-600" title={stage.label} />
+              <CheckCircle2 className="h-4 w-4 text-green-600" aria-label={stage.label} />
             ) : (
-              <Circle className="h-4 w-4 text-gray-300" title={stage.label} />
+              <Circle className="h-4 w-4 text-gray-300" aria-label={stage.label} />
             )}
             {index < stages.length - 1 && <div className="w-2 h-0.5 bg-gray-300" />}
           </div>

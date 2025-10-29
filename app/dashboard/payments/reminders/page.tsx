@@ -15,7 +15,7 @@ export default function PaymentRemindersPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([])
   const [reminderType, setReminderType] = useState<"email" | "sms">("email")
-  const [invoices, setInvoices] = useState([])
+  const [invoices, setInvoices] = useState<any[]>([])
   const [dataLoading, setDataLoading] = useState(true)
 
   useEffect(() => {

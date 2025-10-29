@@ -309,10 +309,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Generate PDF
     const pdfBytes = await pdfDoc.save()
 
-    return new NextResponse(pdfBytes, {
+    return new NextResponse(pdfBytes.buffer as ArrayBuffer, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${invoice.invoice_number}.pdf"`,
+        "Content-Disposition": `attachment; filename="invoice-${invoice.invoice_number}.pdf"`,
       },
     })
   } catch (error) {

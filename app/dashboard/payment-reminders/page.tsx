@@ -56,7 +56,7 @@ export default function PaymentRemindersPage() {
   // Check if user is head office accounts (can send reminders)
   const isHeadOfficeAccounts = user?.role_name === "accounts" || user?.role_name === "admin" || user?.role_name === "director"
   const userLocationId = user?.location_id
-  const userLocationName = user?.location?.name || ""
+  const userLocationName = (user as any)?.location?.name || ""
   
   // Regional accounts cannot send reminders
   const canSendReminders = isHeadOfficeAccounts
