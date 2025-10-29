@@ -10,8 +10,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
-import { Plus, X, Trash2 } from "lucide-react"
+import { Plus, X, Trash2, CheckCircle2, Circle } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 
 interface ServiceEntry {
   id: string
@@ -163,6 +164,62 @@ export function PestControlFormV2() {
     ])
   }
 
+  // Add services from multi-select
+  const addServicesFromSelection = (selectedServiceIds: string[]) => {
+    const newServices = selectedServiceIds
+      .filter(id => !services.some(s => s.service_id === id)) // Avoid duplicates
+      .map(serviceId => ({
+        id: crypto.randomUUID(),
+        service_id: serviceId,
+        custom_service_name: "",
+        useCustomService: false,
+        quantity: 1,
+        notes: ""
+      }))
+    
+    const combined = [...services, ...newServices]
+    if (combined.length > 20) {
+      toast({
+        title: "Maximum Reached",
+        description: `Can only add ${20 - services.length} more services`,
+        variant: "destructive",
+      })
+      setServices(combined.slice(0, 20))
+    } else {
+      setServices(combined)
+    }
+  }
+
+  // Toggle service selection
+  const toggleServiceSelection = (serviceId: string) => {
+    const exists = services.find(s => s.service_id === serviceId)
+    if (exists) {
+      // Remove service
+      setServices(services.filter(s => s.service_id !== serviceId))
+    } else {
+      // Add service
+      if (services.length >= 20) {
+        toast({
+          title: "Maximum Reached",
+          description: "You can add up to 20 services per request",
+          variant: "destructive",
+        })
+        return
+      }
+      setServices([
+        ...services,
+        {
+          id: crypto.randomUUID(),
+          service_id: serviceId,
+          custom_service_name: "",
+          useCustomService: false,
+          quantity: 1,
+          notes: ""
+        }
+      ])
+    }
+  }
+
   const removeService = (id: string) => {
     if (services.length === 1) {
       toast({
@@ -299,257 +356,211 @@ export function PestControlFormV2() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {/* Services Section - Redesigned for Better UX */}
+      {/* Services Selection - Multi-Select Checklist Design */}
       <Card className="border-2 border-primary/20">
         <CardHeader className="bg-primary/5 pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <CardTitle className="text-xl mb-1">Pest Control Services</CardTitle>
+              <CardTitle className="text-xl mb-1">Select Pest Control Services</CardTitle>
               <p className="text-sm text-muted-foreground">
-                Select up to 20 services for this request
+                Choose one or more services from the list below (up to 20)
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="text-sm font-medium px-4 py-2 bg-background rounded-lg border shadow-sm">
-                <span className="text-primary font-semibold">{services.length}</span>
-                <span className="text-muted-foreground"> / 20</span>
-              </div>
-              <Button
-                type="button"
-                onClick={addService}
-                disabled={services.length >= 20}
-                size="default"
-                className="gap-2 shadow-sm"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Service</span>
-              </Button>
+            <div className="text-sm font-medium px-4 py-2 bg-background rounded-lg border shadow-sm">
+              <span className="text-primary font-semibold">{services.length}</span>
+              <span className="text-muted-foreground"> / 20 Selected</span>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-6 space-y-5">
-          {services.map((service, index) => (
-            <div 
-              key={service.id} 
-              className="relative p-6 rounded-xl border-2 border-muted hover:border-primary/40 hover:shadow-md transition-all duration-200 bg-card"
-            >
-              {/* Service Header with Number Badge */}
-              <div className="flex items-start justify-between mb-5 pb-4 border-b-2">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-primary/80 text-primary-foreground text-lg font-bold shadow-md">
-                    {index + 1}
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-lg">Service {index + 1}</h4>
-                    <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                      <span className={`h-2 w-2 rounded-full ${service.useCustomService ? 'bg-amber-500' : 'bg-green-500'}`} />
-                      {service.useCustomService ? "Custom Service Entry" : "Standard Service"}
-                    </p>
-                  </div>
-                </div>
-                {services.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => removeService(service.id)}
-                    className="h-9 px-3 text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/20"
-                  >
-                    <Trash2 className="h-4 w-4 mr-1.5" />
-                    Remove
-                  </Button>
-                )}
-              </div>
-
-              {/* Service Content Grid */}
-              <div className="space-y-5">
-                {/* Service Type Selection */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-base font-semibold flex items-center gap-2">
-                      <span className="h-5 w-1 bg-primary rounded-full" />
-                      Service Type 
-                      <span className="text-destructive ml-1">*</span>
-                    </Label>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        updateService(service.id, 'useCustomService', !service.useCustomService)
-                        updateService(service.id, 'service_id', '')
-                        updateService(service.id, 'custom_service_name', '')
-                      }}
-                      className="h-7 text-xs px-2 hover:bg-primary/10"
+        <CardContent className="pt-6 space-y-6">
+          {/* Service Types Checklist */}
+          {!loadingLookups && serviceTypes.length > 0 ? (
+            <div>
+              <Label className="text-base font-semibold mb-4 flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-primary" />
+                Available Pest Control Services
+              </Label>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4">
+                {serviceTypes.map((serviceType) => {
+                  const isSelected = services.some(s => s.service_id === serviceType.id.toString())
+                  return (
+                    <div
+                      key={serviceType.id}
+                      onClick={() => toggleServiceSelection(serviceType.id.toString())}
+                      className={`
+                        relative p-4 rounded-lg border-2 cursor-pointer transition-all duration-200
+                        ${isSelected 
+                          ? 'border-primary bg-primary/5 shadow-md' 
+                          : 'border-muted hover:border-primary/40 hover:bg-muted/50'
+                        }
+                      `}
                     >
-                      {service.useCustomService 
-                        ? "← Use service list" 
-                        : "Custom entry →"}
-                    </Button>
-                  </div>
-                  
-                  {!service.useCustomService ? (
-                    <Select
-                      value={service.service_id}
-                      onValueChange={(value) => updateService(service.id, 'service_id', value)}
-                      disabled={loadingLookups}
-                      required={!service.useCustomService}
-                    >
-                      <SelectTrigger className="h-12 text-base border-2 hover:border-primary/50 transition-colors">
-                        <SelectValue placeholder={
-                          loadingLookups 
-                            ? "⏳ Loading available services..." 
-                            : "🔍 Select a pest control service"
-                        } />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {serviceTypes.length === 0 ? (
-                          <div className="p-4 text-center text-sm text-muted-foreground">
-                            <p className="font-medium">No services available</p>
-                            <p className="text-xs mt-1">Please contact support if this persists</p>
-                          </div>
-                        ) : (
-                          serviceTypes.map((st) => (
-                            <SelectItem 
-                              key={st.id} 
-                              value={st.id.toString()}
-                              className="py-3 cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2">
-                                <span className="text-base font-medium">{st.service_name}</span>
-                              </div>
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <div className="space-y-2">
-                      <Input
-                        value={service.custom_service_name}
-                        onChange={(e) => updateService(service.id, 'custom_service_name', e.target.value)}
-                        placeholder="e.g., Bed Bug Treatment, Rodent Control, Termite Inspection..."
-                        required={service.useCustomService}
-                        className="h-12 text-base border-2 border-amber-200 focus-visible:border-amber-400"
-                      />
-                      <p className="text-xs text-muted-foreground pl-1">
-                        💡 Enter the specific pest control service you need
-                      </p>
+                      <div className="flex items-start gap-3">
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={() => toggleServiceSelection(serviceType.id.toString())}
+                          className="mt-0.5"
+                        />
+                        <div className="flex-1">
+                          <p className="font-medium text-sm leading-tight">{serviceType.service_name}</p>
+                          {isSelected && (
+                            <p className="text-xs text-primary mt-1 font-medium">✓ Selected</p>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </div>
-
-                <div className="grid gap-5 sm:grid-cols-2">
-                  {/* Quantity with +/- Buttons */}
-                  <div className="space-y-3">
-                    <Label className="text-base font-semibold flex items-center gap-2">
-                      <span className="h-5 w-1 bg-primary rounded-full" />
-                      Quantity
-                      <span className="text-destructive ml-1">*</span>
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="h-12 w-12 border-2 hover:bg-primary/10 hover:border-primary"
-                        onClick={() => {
-                          const newQty = Math.max(1, service.quantity - 1)
-                          updateService(service.id, 'quantity', newQty)
-                        }}
-                        disabled={service.quantity <= 1}
-                      >
-                        <span className="text-xl font-bold">-</span>
-                      </Button>
-                      <Input
-                        type="number"
-                        min="1"
-                        max="999"
-                        value={service.quantity}
-                        onChange={(e) => updateService(service.id, 'quantity', Math.max(1, parseInt(e.target.value) || 1))}
-                        required
-                        className="h-12 text-center text-xl font-bold border-2"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        className="h-12 w-12 border-2 hover:bg-primary/10 hover:border-primary"
-                        onClick={() => updateService(service.id, 'quantity', service.quantity + 1)}
-                      >
-                        <span className="text-xl font-bold">+</span>
-                      </Button>
-                    </div>
-                    <p className="text-xs text-muted-foreground pl-1">
-                      📦 Number of applications/treatments needed
-                    </p>
-                  </div>
-
-                  {/* Service Status/Info */}
-                  <div className="space-y-3">
-                    <Label className="text-base font-semibold flex items-center gap-2">
-                      <span className="h-5 w-1 bg-muted rounded-full" />
-                      Service Priority
-                    </Label>
-                    <div className="h-12 flex items-center justify-center px-4 rounded-lg border-2 border-muted bg-muted/30">
-                      <span className="text-sm font-medium text-muted-foreground">
-                        ⚡ Based on request priority
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground pl-1">
-                      Priority is set for the entire request
-                    </p>
-                  </div>
-                </div>
-
-                {/* Notes Section */}
-                <div className="space-y-3">
-                  <Label className="text-base font-semibold flex items-center gap-2">
-                    <span className="h-5 w-1 bg-muted rounded-full" />
-                    Additional Notes
-                    <span className="text-muted-foreground font-normal text-sm">(Optional)</span>
-                  </Label>
-                  <Textarea
-                    value={service.notes}
-                    onChange={(e) => updateService(service.id, 'notes', e.target.value)}
-                    placeholder="📝 Provide specific details about this service:
-• Target areas (e.g., kitchen, warehouse, office space)
-• Type of pest (e.g., cockroaches, rats, termites)
-• Severity level
-• Special handling requirements
-• Access instructions or restrictions"
-                    rows={4}
-                    className="resize-none border-2 text-sm"
-                  />
-                </div>
+                  )
+                })}
               </div>
             </div>
-          ))}
+          ) : loadingLookups ? (
+            <div className="text-center py-12">
+              <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"></div>
+              <p className="mt-4 text-sm text-muted-foreground">Loading available services...</p>
+            </div>
+          ) : (
+            <div className="text-center py-12 text-muted-foreground">
+              <Circle className="h-12 w-12 mx-auto mb-3 opacity-50" />
+              <p className="font-medium">No services available</p>
+              <p className="text-sm mt-1">Please contact support</p>
+            </div>
+          )}
 
-          {/* Empty State - Shows when no services */}
-          {services.length === 0 && (
-            <div className="text-center py-16 px-4 rounded-xl border-2 border-dashed border-muted-foreground/25 bg-muted/5">
-              <div className="max-w-sm mx-auto">
-                <div className="h-16 w-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Plus className="h-8 w-8 text-primary" />
-                </div>
-                <h3 className="text-lg font-semibold mb-2">No Services Added Yet</h3>
-                <p className="text-sm text-muted-foreground mb-6">
-                  Click the "Add Service" button above to start adding pest control services to your request
-                </p>
-                <Button type="button" onClick={addService} size="lg" className="gap-2">
-                  <Plus className="h-5 w-5" />
-                  Add Your First Service
-                </Button>
+          {/* Selected Services - Configuration Section */}
+          {services.length > 0 && (
+            <div className="pt-6 border-t-2">
+              <Label className="text-base font-semibold mb-4 flex items-center gap-2">
+                <span className="h-5 w-1 bg-primary rounded-full" />
+                Selected Services Configuration
+                <span className="text-sm text-muted-foreground font-normal">({services.length} service{services.length !== 1 ? 's' : ''})</span>
+              </Label>
+              <div className="space-y-4 mt-4">
+                {services.map((service, index) => {
+                  const serviceInfo = serviceTypes.find(st => st.id.toString() === service.service_id)
+                  return (
+                    <div 
+                      key={service.id}
+                      className="p-5 rounded-lg border-2 border-primary/20 bg-primary/5"
+                    >
+                      <div className="flex items-start justify-between mb-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground text-sm font-bold">
+                            {index + 1}
+                          </div>
+                          <div>
+                            <h4 className="font-semibold">{serviceInfo?.service_name || service.custom_service_name}</h4>
+                            <p className="text-xs text-muted-foreground mt-0.5">Configure quantity and notes</p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeService(service.id)}
+                          className="h-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {/* Quantity */}
+                        <div className="space-y-2">
+                          <Label className="text-sm font-medium">
+                            Quantity <span className="text-destructive">*</span>
+                          </Label>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-10 w-10"
+                              onClick={() => {
+                                const newQty = Math.max(1, service.quantity - 1)
+                                updateService(service.id, 'quantity', newQty)
+                              }}
+                              disabled={service.quantity <= 1}
+                            >
+                              -
+                            </Button>
+                            <Input
+                              type="number"
+                              min="1"
+                              max="999"
+                              value={service.quantity}
+                              onChange={(e) => updateService(service.id, 'quantity', Math.max(1, parseInt(e.target.value) || 1))}
+                              required
+                              className="h-10 text-center font-semibold"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-10 w-10"
+                              onClick={() => updateService(service.id, 'quantity', service.quantity + 1)}
+                            >
+                              +
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* Notes */}
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label className="text-sm font-medium">
+                            Service Notes <span className="text-muted-foreground font-normal">(Optional)</span>
+                          </Label>
+                          <Textarea
+                            value={service.notes}
+                            onChange={(e) => updateService(service.id, 'notes', e.target.value)}
+                            placeholder="Specific details, target areas, severity, etc..."
+                            rows={2}
+                            className="resize-none text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
+            </div>
+          )}
+
+          {/* Quick Select Actions */}
+          {serviceTypes.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-4 border-t">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const allIds = serviceTypes.map(st => st.id.toString())
+                  addServicesFromSelection(allIds)
+                }}
+                disabled={services.length >= 20}
+                className="gap-2"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Select All Services
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setServices([])}
+                disabled={services.length === 0}
+                className="gap-2"
+              >
+                <X className="h-4 w-4" />
+                Clear All
+              </Button>
             </div>
           )}
 
           {/* Help Text */}
           <div className="mt-6 p-4 rounded-lg bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800">
             <p className="text-sm text-blue-900 dark:text-blue-100">
-              <span className="font-semibold">💡 Tip:</span> You can add up to 20 different services in a single request. 
-              Each service can have its own quantity and specific notes.
+              <span className="font-semibold">💡 Tip:</span> Check the boxes next to the services you need. 
+              You can select multiple services and customize the quantity for each one below.
             </p>
           </div>
         </CardContent>
