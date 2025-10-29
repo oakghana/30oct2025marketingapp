@@ -88,6 +88,9 @@ export function PestControlFormV2() {
   const isNonStaff = user?.role_name === "non-staff"
 
   useEffect(() => {
+    // Don't fetch until user is loaded
+    if (!user) return
+    
     const fetchLookupData = async () => {
       const userIsNonStaff = user?.role_name === "non-staff"
       
