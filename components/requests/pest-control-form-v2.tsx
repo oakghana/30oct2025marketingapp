@@ -78,6 +78,10 @@ export function PestControlFormV2() {
   const [departments, setDepartments] = useState<Array<{ id: string; department_name: string }>>([])
   const [ranks, setRanks] = useState<Array<{ id: string; rank_name: string }>>([])
   const [loadingLookups, setLoadingLookups] = useState(true)
+  
+  // Custom service state
+  const [showCustomServiceInput, setShowCustomServiceInput] = useState(false)
+  const [customServiceName, setCustomServiceName] = useState("")
 
   // Check if user is non-staff
   const isNonStaff = user?.role_name === "non-staff"
@@ -218,6 +222,48 @@ export function PestControlFormV2() {
         }
       ])
     }
+  }
+
+  // Add custom service
+  const addCustomService = () => {
+    if (!customServiceName.trim()) {
+      toast({
+        title: "Service Name Required",
+        description: "Please enter a service name",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (services.length >= 20) {
+      toast({
+        title: "Maximum Reached",
+        description: "You can add up to 20 services per request",
+        variant: "destructive",
+      })
+      return
+    }
+
+    setServices([
+      ...services,
+      {
+        id: crypto.randomUUID(),
+        service_id: "",
+        custom_service_name: customServiceName.trim(),
+        useCustomService: true,
+        quantity: 1,
+        notes: ""
+      }
+    ])
+
+    // Reset custom input
+    setCustomServiceName("")
+    setShowCustomServiceInput(false)
+    
+    toast({
+      title: "Custom Service Added",
+      description: `"${customServiceName}" has been added to your request`,
+    })
   }
 
   const removeService = (id: string) => {
@@ -376,10 +422,21 @@ export function PestControlFormV2() {
           {/* Service Types Checklist */}
           {!loadingLookups && serviceTypes.length > 0 ? (
             <div>
-              <Label className="text-base font-semibold mb-4 flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-primary" />
-                Available Pest Control Services
-              </Label>
+              <div className="flex items-center justify-between mb-4">
+                <Label className="text-base font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-primary" />
+                  Available Pest Control Services
+                </Label>
+                <div className={`px-4 py-1.5 rounded-full text-sm font-semibold ${
+                  services.length >= 20 
+                    ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' 
+                    : services.length > 0 
+                      ? 'bg-primary/10 text-primary' 
+                      : 'bg-muted text-muted-foreground'
+                }`}>
+                  {services.length} / 20 selected
+                </div>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4">
                 {serviceTypes.map((serviceType) => {
                   const isSelected = services.some(s => s.service_id === serviceType.id.toString())
@@ -411,6 +468,74 @@ export function PestControlFormV2() {
                     </div>
                   )
                 })}
+              </div>
+
+              {/* Add Custom Service Option */}
+              <div className="mt-6 p-4 rounded-lg border-2 border-dashed border-amber-300 bg-amber-50 dark:bg-amber-950/20">
+                <div className="flex items-start gap-3">
+                  <Plus className="h-5 w-5 text-amber-600 mt-0.5" />
+                  <div className="flex-1">
+                    <h4 className="font-semibold text-amber-900 dark:text-amber-100 mb-1">
+                      Can't find your service?
+                    </h4>
+                    {!showCustomServiceInput ? (
+                      <div>
+                        <p className="text-sm text-amber-700 dark:text-amber-200 mb-3">
+                          Add a custom pest control service that's not in the list above
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShowCustomServiceInput(true)}
+                          className="border-amber-400 text-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900"
+                        >
+                          <Plus className="h-4 w-4 mr-2" />
+                          Add Custom Service
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex gap-2">
+                          <Input
+                            value={customServiceName}
+                            onChange={(e) => setCustomServiceName(e.target.value)}
+                            placeholder="e.g., Bed Bug Treatment, Snake Removal, etc..."
+                            className="flex-1 border-amber-300 focus-visible:border-amber-500"
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                addCustomService()
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            onClick={addCustomService}
+                            size="sm"
+                            className="bg-amber-600 hover:bg-amber-700"
+                          >
+                            Add
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setShowCustomServiceInput(false)
+                              setCustomServiceName("")
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                        <p className="text-xs text-amber-700 dark:text-amber-200">
+                          💡 Press Enter or click Add to include this custom service
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           ) : loadingLookups ? (
