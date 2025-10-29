@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -25,8 +25,9 @@ interface ServiceEntry {
 
 export function PestControlFormV2() {
   const router = useRouter()
-  const { toast } = useToast()
   const { user } = useAuth()
+  const lookupInitializedForRole = useRef<string | null>(null)
+  const { toast } = useToast()
   const [isSubmitting, setIsSubmitting] = useState(false)
   
   // Multiple services (up to 20)
@@ -90,6 +91,13 @@ export function PestControlFormV2() {
   useEffect(() => {
     // Don't fetch until user is loaded
     if (!user) return
+
+    const roleKey = user.role_name ?? ""
+    if (lookupInitializedForRole.current === roleKey) {
+      return
+    }
+
+    lookupInitializedForRole.current = roleKey
     
     const fetchLookupData = async () => {
       const userIsNonStaff = user?.role_name === "non-staff"
