@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -145,7 +145,7 @@ export function PestControlFormV2() {
   }, [toast, isNonStaff])
 
   // Service management functions
-  const addService = () => {
+  const addService = useCallback(() => {
     if (services.length >= 20) {
       toast({
         title: "Maximum Reached",
@@ -155,8 +155,8 @@ export function PestControlFormV2() {
       return
     }
 
-    setServices([
-      ...services,
+    setServices(prev => [
+      ...prev,
       {
         id: crypto.randomUUID(),
         service_id: "",
@@ -166,66 +166,69 @@ export function PestControlFormV2() {
         notes: ""
       }
     ])
-  }
+  }, [services.length, toast])
 
   // Add services from multi-select
-  const addServicesFromSelection = (selectedServiceIds: string[]) => {
-    const newServices = selectedServiceIds
-      .filter(id => !services.some(s => s.service_id === id)) // Avoid duplicates
-      .map(serviceId => ({
-        id: crypto.randomUUID(),
-        service_id: serviceId,
-        custom_service_name: "",
-        useCustomService: false,
-        quantity: 1,
-        notes: ""
-      }))
-    
-    const combined = [...services, ...newServices]
-    if (combined.length > 20) {
-      toast({
-        title: "Maximum Reached",
-        description: `Can only add ${20 - services.length} more services`,
-        variant: "destructive",
-      })
-      setServices(combined.slice(0, 20))
-    } else {
-      setServices(combined)
-    }
-  }
-
-  // Toggle service selection
-  const toggleServiceSelection = (serviceId: string) => {
-    const exists = services.find(s => s.service_id === serviceId)
-    if (exists) {
-      // Remove service
-      setServices(services.filter(s => s.service_id !== serviceId))
-    } else {
-      // Add service
-      if (services.length >= 20) {
-        toast({
-          title: "Maximum Reached",
-          description: "You can add up to 20 services per request",
-          variant: "destructive",
-        })
-        return
-      }
-      setServices([
-        ...services,
-        {
+  const addServicesFromSelection = useCallback((selectedServiceIds: string[]) => {
+    setServices(prev => {
+      const newServices = selectedServiceIds
+        .filter(id => !prev.some(s => s.service_id === id)) // Avoid duplicates
+        .map(serviceId => ({
           id: crypto.randomUUID(),
           service_id: serviceId,
           custom_service_name: "",
           useCustomService: false,
           quantity: 1,
           notes: ""
+        }))
+      
+      const combined = [...prev, ...newServices]
+      if (combined.length > 20) {
+        toast({
+          title: "Maximum Reached",
+          description: `Can only add ${20 - prev.length} more services`,
+          variant: "destructive",
+        })
+        return combined.slice(0, 20)
+      }
+      return combined
+    })
+  }, [toast])
+
+  // Toggle service selection
+  const toggleServiceSelection = useCallback((serviceId: string) => {
+    setServices(prev => {
+      const exists = prev.find(s => s.service_id === serviceId)
+      if (exists) {
+        // Remove service
+        return prev.filter(s => s.service_id !== serviceId)
+      } else {
+        // Add service
+        if (prev.length >= 20) {
+          toast({
+            title: "Maximum Reached",
+            description: "You can add up to 20 services per request",
+            variant: "destructive",
+          })
+          return prev
         }
-      ])
-    }
-  }
+        return [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            service_id: serviceId,
+            custom_service_name: "",
+            useCustomService: false,
+            quantity: 1,
+            notes: ""
+          }
+        ]
+      }
+    })
+  }, [toast])
 
   // Add custom service
-  const addCustomService = () => {
+  const addCustomService = useCallback(() => {
     if (!customServiceName.trim()) {
       toast({
         title: "Service Name Required",
@@ -235,26 +238,28 @@ export function PestControlFormV2() {
       return
     }
 
-    if (services.length >= 20) {
-      toast({
-        title: "Maximum Reached",
-        description: "You can add up to 20 services per request",
-        variant: "destructive",
-      })
-      return
-    }
-
-    setServices([
-      ...services,
-      {
-        id: crypto.randomUUID(),
-        service_id: "",
-        custom_service_name: customServiceName.trim(),
-        useCustomService: true,
-        quantity: 1,
-        notes: ""
+    setServices(prev => {
+      if (prev.length >= 20) {
+        toast({
+          title: "Maximum Reached",
+          description: "You can add up to 20 services per request",
+          variant: "destructive",
+        })
+        return prev
       }
-    ])
+
+      return [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          service_id: "",
+          custom_service_name: customServiceName.trim(),
+          useCustomService: true,
+          quantity: 1,
+          notes: ""
+        }
+      ]
+    })
 
     // Reset custom input
     setCustomServiceName("")
@@ -264,28 +269,32 @@ export function PestControlFormV2() {
       title: "Custom Service Added",
       description: `"${customServiceName}" has been added to your request`,
     })
-  }
+  }, [customServiceName, toast])
 
-  const removeService = (id: string) => {
-    if (services.length === 1) {
-      toast({
-        title: "Cannot Remove",
-        description: "At least one service is required",
-        variant: "destructive",
-      })
-      return
-    }
-    setServices(services.filter(s => s.id !== id))
-  }
+  const removeService = useCallback((id: string) => {
+    setServices(prev => {
+      if (prev.length === 1) {
+        toast({
+          title: "Cannot Remove",
+          description: "At least one service is required",
+          variant: "destructive",
+        })
+        return prev
+      }
+      return prev.filter(s => s.id !== id)
+    })
+  }, [toast])
 
-  const updateService = (id: string, field: keyof ServiceEntry, value: any) => {
+  const updateService = useCallback((id: string, field: keyof ServiceEntry, value: any) => {
     console.log(`[PestControlFormV2] Updating service ${id}:`, { field, value })
-    const updated = services.map(s => 
-      s.id === id ? { ...s, [field]: value } : s
-    )
-    console.log("[PestControlFormV2] Updated services:", updated)
-    setServices(updated)
-  }
+    setServices(prev => {
+      const updated = prev.map(s => 
+        s.id === id ? { ...s, [field]: value } : s
+      )
+      console.log("[PestControlFormV2] Updated services:", updated)
+      return updated
+    })
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -702,7 +711,7 @@ export function PestControlFormV2() {
               </SelectTrigger>
               <SelectContent>
                 {locations.map((loc) => (
-                  <SelectItem key={loc.id} value={loc.id}>
+                  <SelectItem key={loc.id} value={String(loc.id)}>
                     {loc.name} {loc.region && `(${loc.region})`}
                   </SelectItem>
                 ))}
@@ -722,7 +731,7 @@ export function PestControlFormV2() {
                 </SelectTrigger>
                 <SelectContent>
                   {clients.map((client) => (
-                    <SelectItem key={client.id} value={client.id}>
+                    <SelectItem key={client.id} value={String(client.id)}>
                       {client.name}
                     </SelectItem>
                   ))}
@@ -763,7 +772,7 @@ export function PestControlFormV2() {
                 </SelectTrigger>
                 <SelectContent>
                   {departments.map((dept) => (
-                    <SelectItem key={dept.id} value={dept.id}>
+                    <SelectItem key={dept.id} value={String(dept.id)}>
                       {dept.department_name}
                     </SelectItem>
                   ))}
@@ -804,7 +813,7 @@ export function PestControlFormV2() {
                 </SelectTrigger>
                 <SelectContent>
                   {ranks.map((rank) => (
-                    <SelectItem key={rank.id} value={rank.id}>
+                    <SelectItem key={rank.id} value={String(rank.id)}>
                       {rank.rank_name}
                     </SelectItem>
                   ))}
@@ -961,7 +970,7 @@ export function PestControlFormV2() {
                 </SelectTrigger>
                 <SelectContent>
                   {locations.map((loc) => (
-                    <SelectItem key={loc.id} value={loc.id}>
+                    <SelectItem key={loc.id} value={String(loc.id)}>
                       {loc.name} {loc.region && `(${loc.region})`}
                     </SelectItem>
                   ))}
