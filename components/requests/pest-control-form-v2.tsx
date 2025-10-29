@@ -30,7 +30,8 @@ export function PestControlFormV2() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   
   // Multiple services (up to 20)
-  const [services, setServices] = useState<ServiceEntry[]>([
+  // Use function initializer to ensure UUID is only generated once
+  const [services, setServices] = useState<ServiceEntry[]>(() => [
     {
       id: crypto.randomUUID(),
       service_id: "",
