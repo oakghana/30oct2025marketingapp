@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const supabase = getSupabaseAdminClient()
     const body = await request.json()
     const { id, ...updates } = body
 
@@ -57,6 +58,7 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
+    const supabase = getSupabaseAdminClient()
     const { searchParams } = new URL(request.url)
     const id = searchParams.get("id")
 

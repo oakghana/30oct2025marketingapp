@@ -34,7 +34,7 @@ export default function DashboardPage() {
       case "director":
         return <DirectorDashboard />
       case "hod":
-        return <HODDashboard />
+        return <HODDashboard user={user} />
       case "marketing-head":
       case "marketing-head-office":
       case "marketing-staff":
