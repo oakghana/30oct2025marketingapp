@@ -114,14 +114,14 @@ BEGIN
   -- Add assigned_location_id column (for non-staff assigned location)
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns 
                  WHERE table_name='pest_requests' AND column_name='assigned_location_id') THEN
-    ALTER TABLE pest_requests ADD COLUMN assigned_location_id UUID REFERENCES locations(id);
+    ALTER TABLE pest_requests ADD COLUMN assigned_location_id INTEGER REFERENCES locations(id);
     RAISE NOTICE 'Added assigned_location_id column to pest_requests';
   END IF;
 
   -- Add assigned_to column if not exists
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns 
                  WHERE table_name='pest_requests' AND column_name='assigned_to') THEN
-    ALTER TABLE pest_requests ADD COLUMN assigned_to UUID REFERENCES user_profiles(id);
+    ALTER TABLE pest_requests ADD COLUMN assigned_to INTEGER REFERENCES user_profiles(id);
     RAISE NOTICE 'Added assigned_to column to pest_requests';
   END IF;
 
@@ -129,9 +129,9 @@ END $$;
 
 -- Create pest_request_services junction table for multiple services
 CREATE TABLE IF NOT EXISTS pest_request_services (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  pest_request_id UUID NOT NULL REFERENCES pest_requests(id) ON DELETE CASCADE,
-  service_id UUID REFERENCES pest_services(id),
+  id SERIAL PRIMARY KEY,
+  pest_request_id INTEGER NOT NULL REFERENCES pest_requests(id) ON DELETE CASCADE,
+  service_id INTEGER REFERENCES pest_services(id),
   custom_service_name VARCHAR(255),
   quantity INTEGER DEFAULT 1,
   notes TEXT,
