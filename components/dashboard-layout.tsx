@@ -140,7 +140,7 @@ const navItems: NavItem[] = [
     label: "Approvals",
     href: "/dashboard/approvals",
     icon: CheckSquare,
-    roles: ["director", "hod", "marketing-head", "marketing-head-office"],
+    roles: ["marketing-head-office"],
     countKey: "approvals",
   },
   {

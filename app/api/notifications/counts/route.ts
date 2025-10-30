@@ -30,78 +30,71 @@ export async function GET(request: NextRequest) {
       notifications: 0,
     }
 
-    // Count pest requests assigned to user or pending
+    // Count pest requests created by the logged-in user
     try {
       const { count: pestCount } = await adminClient
         .from("pest_requests")
         .select("*", { count: "exact", head: true })
-        .or(`assigned_to.eq.${user.id},status.eq.pending`)
+        .eq("requested_by", user.id)
 
       counts.pestRequests = pestCount || 0
     } catch (error) {
       console.error("Error counting pest requests:", error)
     }
 
-    // Count meeting requests
+    // Count meeting requests created by the logged-in user
     try {
       const { count: meetingCount } = await adminClient
         .from("meeting_requests")
         .select("*", { count: "exact", head: true })
-        .eq("status", "pending")
+        .eq("requested_by", user.id)
 
       counts.meetingRequests = meetingCount || 0
     } catch (error) {
       console.error("Error counting meeting requests:", error)
     }
 
-    // Count card requests
+    // Count card requests created by the logged-in user
     try {
       const { count: cardCount } = await adminClient
         .from("card_requests")
         .select("*", { count: "exact", head: true })
-        .eq("status", "pending")
+        .eq("requested_by", user.id)
 
       counts.cardRequests = cardCount || 0
     } catch (error) {
       console.error("Error counting card requests:", error)
     }
 
-    // Count flight requests
+    // Count flight requests created by the logged-in user
     try {
       const { count: flightCount } = await adminClient
         .from("flight_requests")
         .select("*", { count: "exact", head: true })
-        .eq("status", "pending")
+        .eq("requested_by", user.id)
 
       counts.flightRequests = flightCount || 0
     } catch (error) {
       console.error("Error counting flight requests:", error)
     }
 
-    // Count hotel requests
+    // Count hotel requests created by the logged-in user
     try {
       const { count: hotelCount } = await adminClient
         .from("hotel_requests")
         .select("*", { count: "exact", head: true })
-        .eq("status", "pending")
+        .eq("requested_by", user.id)
 
       counts.hotelRequests = hotelCount || 0
     } catch (error) {
       console.error("Error counting hotel requests:", error)
     }
 
-    // Count pending approvals for marketing head
-    if (roleName === "marketing-head" || roleName === "marketing-head-office") {
-      try {
-        const { count: approvalCount } = await adminClient
-          .from("marketing_approval_queue")
-          .select("*", { count: "exact", head: true })
-          .eq("marketing_head_status", "pending")
-
-        counts.approvals = approvalCount || 0
-      } catch (error) {
-        console.error("Error counting approvals:", error)
-      }
+    // Count pending approvals for marketing head office only
+    // Currently no approval workflow is implemented, so always return 0
+    // TODO: Implement proper approval workflow with approval_workflow table
+    if (roleName === "marketing-head-office") {
+      counts.approvals = 0
     }
 
     // Count unread notifications

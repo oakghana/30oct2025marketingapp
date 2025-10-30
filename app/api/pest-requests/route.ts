@@ -96,7 +96,7 @@ export async function GET(request: Request) {
         if (request.requested_by) {
           const { data: userData } = await supabase
             .from("user_profiles")
-            .select("full_name, email")
+            .select("full_name, email, phone")
             .eq("id", request.requested_by)
             .single()
           requested_by_user = userData
@@ -158,6 +158,10 @@ export async function GET(request: Request) {
             marketingAssigned: !!request.assigned_to,
             estimateCreated: estimates && estimates.length > 0,
             estimateApproved: estimates?.some((e: any) => e.status === "approved"),
+            invoiceGenerated: request.workflowStatus?.invoiceGenerated || false,
+            invoiceSent: request.workflowStatus?.invoiceSent || false,
+            paymentReceived: request.workflowStatus?.paymentReceived || false,
+            paymentCompleted: request.workflowStatus?.paymentCompleted || false,
           },
         }
       }),

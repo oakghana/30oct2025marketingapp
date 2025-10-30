@@ -92,7 +92,7 @@ export default function NewRequestPage() {
               </TabsContent>
 
               <TabsContent value="meeting" className="mt-6">
-                <MeetingForm />
+                <MeetingForm onSuccessRedirect="/dashboard/meeting-requests" />
               </TabsContent>
 
               <TabsContent value="business-cards" className="mt-6">

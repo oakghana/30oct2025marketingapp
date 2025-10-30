@@ -467,12 +467,17 @@ export function generateBusinessCardPDF(data: BusinessCardRequestData): string {
   `
 }
 
-export function openPDFInNewWindow(htmlContent: string) {
+export function openPDFInNewWindow(htmlContent: string, options?: { autoPrint?: boolean }) {
   const printWindow = window.open("", "_blank")
-  if (printWindow) {
-    printWindow.document.write(htmlContent)
-    printWindow.document.close()
-    printWindow.focus()
+  if (!printWindow) {
+    return
+  }
+
+  printWindow.document.write(htmlContent)
+  printWindow.document.close()
+  printWindow.focus()
+
+  if (options?.autoPrint ?? true) {
     setTimeout(() => {
       printWindow.print()
     }, 250)

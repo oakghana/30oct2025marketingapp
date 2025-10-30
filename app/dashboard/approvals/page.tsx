@@ -18,10 +18,9 @@ export default function ApprovalsPage() {
   const [dataLoading, setDataLoading] = useState(true)
 
   useEffect(() => {
-    // Check if user has appropriate role for approvals
+    // Check if user has appropriate role for approvals (only marketing-head-office)
     if (!loading && user) {
-      const allowedRoles = ["admin", "director", "hod"]
-      if (!allowedRoles.includes(user.role_name)) {
+      if (user.role_name !== "marketing-head-office") {
         router.push("/dashboard")
       } else {
         fetchApprovals()
@@ -65,7 +64,7 @@ export default function ApprovalsPage() {
     )
   }
 
-  if (!user || !["admin", "director", "hod"].includes(user.role_name)) {
+  if (!user || user.role_name !== "marketing-head-office") {
     return null
   }
 

@@ -17,7 +17,19 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Search, Eye, Plus, CheckCircle2, Circle, Clock, UserPlus, CheckCircle, XCircle, FileText } from "lucide-react"
+import {
+  Search,
+  Eye,
+  Plus,
+  CheckCircle2,
+  Circle,
+  Clock,
+  UserPlus,
+  CheckCircle,
+  XCircle,
+  FileText,
+  Trash2,
+} from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
@@ -147,7 +159,7 @@ export default function PestRequestsPage() {
     }
   }
 
-  const handleApprove = async (requestId: number) => {
+  const handleApprove = async (requestId: string) => {
     try {
       const response = await fetch(`/api/pest-requests/${requestId}`, {
         method: "PATCH",
@@ -164,7 +176,7 @@ export default function PestRequestsPage() {
     }
   }
 
-  const handleReject = async (requestId: number) => {
+  const handleReject = async (requestId: string) => {
     try {
       const response = await fetch(`/api/pest-requests/${requestId}`, {
         method: "PATCH",
@@ -178,6 +190,32 @@ export default function PestRequestsPage() {
       }
     } catch (error) {
       toast({ title: "Error", description: "Failed to reject request", variant: "destructive" })
+    }
+  }
+
+  const handleDelete = async (requestId: string) => {
+    if (!window.confirm("Delete this pest request? Approved or completed requests cannot be removed.")) {
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/pest-requests/${requestId}`, {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({ error: "Unable to delete request" }))
+        throw new Error(body.error || "Unable to delete request")
+      }
+
+      toast({ title: "Request deleted", description: "The pest request was successfully removed." })
+      setRequests((prev) => prev.filter((request) => request.id !== requestId))
+    } catch (error: any) {
+      toast({
+        title: "Delete failed",
+        description: error?.message || "This request could not be deleted. It may already be approved.",
+        variant: "destructive",
+      })
     }
   }
 
@@ -240,6 +278,26 @@ export default function PestRequestsPage() {
         ))}
       </div>
     )
+  }
+
+  const canDeleteRequest = (request: any) => {
+    const status = request?.status?.toLowerCase()
+    if (status !== "pending") {
+      return false
+    }
+    if (!user) {
+      return false
+    }
+    const elevatedRoles = new Set([
+      "admin",
+      "director",
+      "marketing-head",
+      "marketing-head-office",
+      "hod",
+    ])
+    const isOwner = request?.requested_by === user.id
+    const hasElevatedRole = elevatedRoles.has(user.role_name || "")
+    return isOwner || hasElevatedRole
   }
 
   if (loading) {
@@ -366,6 +424,17 @@ export default function PestRequestsPage() {
                               <Eye className="h-4 w-4" />
                             </Link>
                           </Button>
+
+                          {canDeleteRequest(request) && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              title="Delete Request"
+                              onClick={() => handleDelete(request.id)}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          )}
 
                           {request.status === "approved" && (
                             <Button variant="outline" size="sm" title="Create Estimate" asChild>

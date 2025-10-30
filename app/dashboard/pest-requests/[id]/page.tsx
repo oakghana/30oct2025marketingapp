@@ -6,10 +6,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ArrowLeft, Edit, MapPin, Calendar, User, FileText, AlertCircle, CheckCircle2, Lock, Unlock } from "lucide-react"
+import {
+  ArrowLeft,
+  Edit,
+  MapPin,
+  Calendar,
+  User,
+  FileText,
+  AlertCircle,
+  CheckCircle2,
+  Lock,
+  Unlock,
+  Printer,
+  Download,
+  Trash2,
+} from "lucide-react"
 import Link from "next/link"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth } from "@/lib/auth-context"
+import { generatePestControlPDF, openPDFInNewWindow } from "@/lib/pdf-templates"
 
 export default function PestRequestDetailPage() {
   const params = useParams()
@@ -104,7 +119,27 @@ export default function PestRequestDetailPage() {
   }
 
   const canEdit = user?.role_name === "non-staff" && request.requested_by === user.id
-  
+
+  const canDelete = () => {
+    const status = request?.status?.toLowerCase()
+    if (status !== "pending") {
+      return false
+    }
+    if (!user) {
+      return false
+    }
+    const elevatedRoles = new Set([
+      "admin",
+      "director",
+      "marketing-head",
+      "marketing-head-office",
+      "hod",
+    ])
+    const isOwner = request?.requested_by === user.id
+    const hasElevatedRole = elevatedRoles.has(user.role_name || "")
+    return isOwner || hasElevatedRole
+  }
+
   // Check if user is marketing and can claim/release
   const isMarketing = ["marketing-head", "marketing-head-office", "marketing-regional"].includes(user?.role_name || "")
   const isHeadOffice = ["marketing-head", "marketing-head-office", "admin", "director", "hod"].includes(user?.role_name || "")
@@ -186,6 +221,107 @@ export default function PestRequestDetailPage() {
     }
   }
 
+  const handleDelete = async () => {
+    if (!request) {
+      return
+    }
+
+    if (!window.confirm("Delete this pest request? Approved or completed requests cannot be removed.")) {
+      return
+    }
+
+    try {
+      const response = await fetch(`/api/pest-requests/${request.id}`, {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({ error: "Unable to delete request" }))
+        throw new Error(body.error || "Unable to delete request")
+      }
+
+      toast({
+        title: "Request deleted",
+        description: "The pest request was removed successfully.",
+      })
+      router.push("/dashboard/pest-requests")
+    } catch (error: any) {
+      toast({
+        title: "Delete failed",
+        description: error?.message || "This request could not be deleted. It may already be approved.",
+        variant: "destructive",
+      })
+    }
+  }
+
+  const buildPdfData = () => {
+    if (!request) {
+      return null
+    }
+
+    const isStaffRequest = !request.is_from_non_staff
+    const serviceNames: string[] = Array.isArray(request.services)
+      ? request.services
+          .map((service: any) => service?.pest_services?.name || service?.custom_service_name || "")
+          .filter(Boolean)
+      : []
+
+    const insectRegex = /insect|mosquito|cockroach|termite|ant|fly/i
+    const rodentRegex = /rodent|rat|mouse|mice/i
+    const reptileRegex = /reptile|snake|gecko|lizard/i
+
+    const hasInsectControl = serviceNames.some((name) => insectRegex.test(name))
+    const hasRodentControl = serviceNames.some((name) => rodentRegex.test(name))
+    const hasReptileControl = serviceNames.some((name) => reptileRegex.test(name))
+
+    const otherServices = serviceNames.filter((name) => {
+      if (hasInsectControl && insectRegex.test(name)) return false
+      if (hasRodentControl && rodentRegex.test(name)) return false
+      if (hasReptileControl && reptileRegex.test(name)) return false
+      return true
+    })
+
+    const locationName = request.custom_location_name || request.location?.name || request.assigned_location?.name || request.service_location || "Not provided"
+    const facilitiesToBeTreated = request.facility_type
+      ? `${request.facility_type}${request.number_of_rooms ? ` - ${request.number_of_rooms} rooms` : ""}`
+      : locationName
+
+    const requestedDate = request.requested_service_date || request.scheduled_date || request.created_at
+    const applicantDate = request.applicant_signature_date || request.created_at
+
+    return {
+      id: request.request_number || request.id,
+      fullName:
+        request.requested_by_user?.full_name || request.custom_client_name || request.contact_person || "",
+      designation: "",
+      department: request.department?.name || request.custom_department_name || "",
+      facilitiesToBeTreated,
+      location: locationName,
+      services: {
+        insectControl: hasInsectControl,
+        rodentControl: hasRodentControl,
+        reptileControl: hasReptileControl,
+        other: otherServices.join(", "),
+      },
+      dateRequired: requestedDate ? new Date(requestedDate).toLocaleString() : "Not provided",
+      telephone: request.requested_by_user?.phone || request.contact_person || "",
+      hodName: request.hod_name || "",
+      applicantSignatureDate: applicantDate ? new Date(applicantDate).toLocaleDateString() : "",
+      isStaff: isStaffRequest,
+    }
+  }
+
+  const handleGeneratePdf = (mode: "print" | "download") => {
+    const pdfData = buildPdfData()
+    if (!pdfData) {
+      toast({ title: "PDF unavailable", description: "Request data is incomplete", variant: "destructive" })
+      return
+    }
+
+    const html = generatePestControlPDF(pdfData)
+    openPDFInNewWindow(html, { autoPrint: mode === "print" })
+  }
+
   return (
     <div className="space-y-6 max-w-5xl">
       {/* Header */}
@@ -199,7 +335,15 @@ export default function PestRequestDetailPage() {
             <p className="text-muted-foreground mt-1">Request ID: #{request.id}</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" onClick={() => handleGeneratePdf("print")}>
+            <Printer className="mr-2 h-4 w-4" />
+            Print
+          </Button>
+          <Button variant="secondary" onClick={() => handleGeneratePdf("download")}>
+            <Download className="mr-2 h-4 w-4" />
+            Download
+          </Button>
           {canEdit && request.status?.toLowerCase() === "pending" && (
             <Link href={`/dashboard/pest-requests/${request.id}/edit`}>
               <Button>
@@ -208,8 +352,8 @@ export default function PestRequestDetailPage() {
               </Button>
             </Link>
           )}
-          {canClaim && (
-            <Button onClick={handleClaim} disabled={claiming}>
+            {/* Status and Priority */}
+            <div className="grid gap-4 md:grid-cols-2">
               <Lock className="mr-2 h-4 w-4" />
               Claim Request
             </Button>
@@ -218,6 +362,12 @@ export default function PestRequestDetailPage() {
             <Button onClick={handleRelease} disabled={claiming} variant="outline">
               <Unlock className="mr-2 h-4 w-4" />
               Release Request
+            </Button>
+          )}
+          {canDelete() && (
+            <Button variant="destructive" onClick={handleDelete}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
             </Button>
           )}
         </div>
@@ -322,6 +472,35 @@ export default function PestRequestDetailPage() {
             <p className="text-sm leading-relaxed">{request.description || "No description provided"}</p>
           </div>
 
+          {Array.isArray(request.services) && request.services.length > 0 && (
+            <>
+              <Separator />
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>Requested Services</span>
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {request.services.map((service: any) => {
+                    const serviceName = service?.pest_services?.name || service?.custom_service_name || "Custom Service"
+                    return (
+                      <li
+                        key={service.id}
+                        className="flex flex-col gap-1 rounded-md border border-border/60 p-3 md:flex-row md:items-center md:justify-between"
+                      >
+                        <div className="font-medium text-foreground">{serviceName}</div>
+                        <div className="text-xs text-muted-foreground md:text-sm">
+                          Qty: {service.quantity || 1}
+                          {service.notes ? <span className="ml-2 block md:inline">Notes: {service.notes}</span> : null}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            </>
+          )}
+
           {request.assigned_to_user && (
             <>
               <Separator />
@@ -333,6 +512,22 @@ export default function PestRequestDetailPage() {
                 <p className="font-medium">{request.assigned_to_user.full_name}</p>
                 {request.assigned_to_user.email && (
                   <p className="text-sm text-muted-foreground">{request.assigned_to_user.email}</p>
+                )}
+              </div>
+            </>
+          )}
+
+          {request.assigned_location && (
+            <>
+              <Separator />
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <MapPin className="h-4 w-4" />
+                  <span>Assigned Regional Office</span>
+                </div>
+                <p className="font-medium">{request.assigned_location.name}</p>
+                {request.assigned_location.region && (
+                  <p className="text-sm text-muted-foreground">{request.assigned_location.region}</p>
                 )}
               </div>
             </>
@@ -392,15 +587,6 @@ export default function PestRequestDetailPage() {
                   <p className="font-medium">{request.number_of_rooms}</p>
                 </div>
               )}
-              {request.assigned_location && (
-                <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">Assigned Regional Office</p>
-                  <p className="font-medium">{request.assigned_location.name}</p>
-                  {request.assigned_location.region && (
-                    <p className="text-sm text-muted-foreground">{request.assigned_location.region}</p>
-                  )}
-                </div>
-              )}
             </div>
 
             {(request.gps_latitude || request.gps_longitude) && (
@@ -410,9 +596,22 @@ export default function PestRequestDetailPage() {
                   <p className="text-sm text-muted-foreground">GPS Coordinates</p>
                   <p className="font-medium">
                     {request.gps_latitude && `Latitude: ${request.gps_latitude}`}
-                    {request.gps_latitude && request.gps_longitude && " | "}
+                    {request.gps_longitude && (request.gps_latitude ? " | " : "")}
                     {request.gps_longitude && `Longitude: ${request.gps_longitude}`}
                   </p>
+                </div>
+              </>
+            )}
+
+            {request.assigned_location && (
+              <>
+                <Separator />
+                <div className="space-y-2">
+                  <p className="text-sm text-muted-foreground">Assigned Regional Office</p>
+                  <p className="font-medium">{request.assigned_location.name}</p>
+                  {request.assigned_location.region && (
+                    <p className="text-sm text-muted-foreground">{request.assigned_location.region}</p>
+                  )}
                 </div>
               </>
             )}

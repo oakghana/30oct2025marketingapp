@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,14 +10,28 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
+import { useAuth } from "@/lib/auth-context"
 
-export function MeetingForm() {
+interface MeetingFormProps {
+  onSuccessRedirect?: string
+}
+
+export function MeetingForm({ onSuccessRedirect }: MeetingFormProps) {
   const router = useRouter()
   const { toast } = useToast()
+  const { user } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [meetingTitle, setMeetingTitle] = useState("")
   const [meetingType, setMeetingType] = useState("")
   const [duration, setDuration] = useState("")
-  const [location, setLocation] = useState("")
+  const [selectedLocationId, setSelectedLocationId] = useState("")
+  const [meetingDate, setMeetingDate] = useState("")
+  const [meetingTime, setMeetingTime] = useState("")
+  const [attendeeNames, setAttendeeNames] = useState("")
+  const [attendeeCount, setAttendeeCount] = useState("")
+  const [estimatedCost, setEstimatedCost] = useState("")
+  const [agenda, setAgenda] = useState("")
+  const [specialRequirements, setSpecialRequirements] = useState("")
 
   // Custom input states
   const [useCustomLocation, setUseCustomLocation] = useState(false)
@@ -41,10 +55,19 @@ export function MeetingForm() {
         ])
 
         if (locationsResponse.ok) {
-          setLocations(await locationsResponse.json())
+          const locData = await locationsResponse.json()
+          console.log("[MeetingForm] Fetched locations:", locData)
+          setLocations(Array.isArray(locData) ? locData : [])
+        } else {
+          console.error("[MeetingForm] Failed to fetch locations:", locationsResponse.status)
         }
+        
         if (meetingTypesResponse.ok) {
-          setMeetingTypes(await meetingTypesResponse.json())
+          const typeData = await meetingTypesResponse.json()
+          console.log("[MeetingForm] Fetched meeting types:", typeData)
+          setMeetingTypes(Array.isArray(typeData) ? typeData : [])
+        } else {
+          console.error("[MeetingForm] Failed to fetch meeting types:", meetingTypesResponse.status)
         }
       } catch (error) {
         console.error("[v0] Error fetching lookup data:", error)
@@ -62,28 +85,157 @@ export function MeetingForm() {
     fetchLookupData()
   }, [toast])
 
+  const selectedLocationName = useMemo(() => {
+    if (useCustomLocation) {
+      return customLocationName.trim()
+    }
+    const match = locations.find((loc) => loc.id.toString() === selectedLocationId)
+    return match ? match.name : ""
+  }, [customLocationName, locations, selectedLocationId, useCustomLocation])
+
+  const selectedMeetingTypeName = useMemo(() => {
+    if (useCustomMeetingType) {
+      return customMeetingType.trim()
+    }
+    const match = meetingTypes.find((type) => type.id.toString() === meetingType)
+    return match ? match.name : ""
+  }, [customMeetingType, meetingTypes, meetingType, useCustomMeetingType])
+
+  const selectedDurationLabel = useMemo(() => {
+    if (useCustomDuration) {
+      return customDuration.trim()
+    }
+    if (!duration) return ""
+    const preset: Record<string, string> = {
+      "0.5": "30 minutes",
+      "1": "1 hour",
+      "1.5": "1.5 hours",
+      "2": "2 hours",
+      "3": "3 hours",
+    }
+    return preset[duration] ?? `${duration} hours`
+  }, [customDuration, duration, useCustomDuration])
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!user?.id) {
+      toast({
+        title: "Authentication Required",
+        description: "You must be logged in to submit a meeting request.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (!meetingTitle.trim()) {
+      toast({
+        title: "Meeting Title Required",
+        description: "Please provide a meeting title before submitting.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (!meetingDate || !meetingTime) {
+      toast({
+        title: "Date & Time Required",
+        description: "Please select both a meeting date and time.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    if (!selectedLocationName) {
+      toast({
+        title: "Location Required",
+        description: "Please choose or enter a meeting location.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    const meetingDateTime = new Date(`${meetingDate}T${meetingTime}`)
+    if (Number.isNaN(meetingDateTime.getTime())) {
+      toast({
+        title: "Invalid Date",
+        description: "Please provide a valid meeting date and time.",
+        variant: "destructive",
+      })
+      return
+    }
+
     setIsSubmitting(true)
 
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const attendeesList = attendeeNames
+      .split(/[\n,]/)
+      .map((name) => name.trim())
+      .filter(Boolean)
 
-    toast({
-      title: "Request Submitted",
-      description: "Your meeting request has been submitted for approval.",
-    })
+    const descriptionSections = [
+      selectedMeetingTypeName ? `Meeting Type: ${selectedMeetingTypeName}` : null,
+      selectedDurationLabel ? `Expected Duration: ${selectedDurationLabel}` : null,
+      attendeeCount ? `Estimated Attendee Count: ${attendeeCount}` : null,
+      estimatedCost ? `Estimated Cost (GHS): ${estimatedCost}` : null,
+      agenda ? `Agenda:\n${agenda}` : null,
+      specialRequirements ? `Special Requirements:\n${specialRequirements}` : null,
+    ].filter(Boolean)
 
-    setIsSubmitting(false)
-    router.push("/dashboard/requests")
+    const payload = {
+      request_number: `MTG-${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}-${Math.floor(Math.random() * 1000)
+        .toString()
+        .padStart(3, "0")}`,
+      title: meetingTitle.trim(),
+      description: descriptionSections.join("\n\n") || null,
+      meeting_date: meetingDateTime.toISOString(),
+      location: selectedLocationName,
+      requested_by: user.id,
+      attendees: attendeesList.length ? attendeesList : null,
+      status: "pending",
+    }
+
+    try {
+      const response = await fetch("/api/meeting-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}))
+        throw new Error(errorBody?.error || "Unable to submit meeting request")
+      }
+
+      toast({
+        title: "Request Submitted",
+        description: "Your meeting request has been submitted for approval.",
+      })
+
+      router.push(onSuccessRedirect || "/dashboard/marketing/meetings")
+      router.refresh()
+    } catch (error: any) {
+      console.error("[v0] Meeting request submission failed:", error)
+      toast({
+        title: "Submission Failed",
+        description: error?.message || "We couldn't submit your meeting request. Please try again.",
+        variant: "destructive",
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="client-name">Client/Company Name</Label>
-          <Input id="client-name" placeholder="e.g., ABC Corporation" required />
+          <Label htmlFor="meeting-title">Meeting Title *</Label>
+          <Input
+            id="meeting-title"
+            placeholder="e.g., Client Strategy Session"
+            value={meetingTitle}
+            onChange={(e) => setMeetingTitle(e.target.value)}
+            required
+          />
         </div>
 
         <div className="space-y-2">
@@ -129,13 +281,13 @@ export function MeetingForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="meeting-date">Preferred Date</Label>
-          <Input id="meeting-date" type="date" required />
+          <Label htmlFor="meeting-date">Meeting Date *</Label>
+          <Input id="meeting-date" type="date" value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} required />
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="meeting-time">Preferred Time</Label>
-          <Input id="meeting-time" type="time" required />
+          <Label htmlFor="meeting-time">Meeting Time *</Label>
+          <Input id="meeting-time" type="time" value={meetingTime} onChange={(e) => setMeetingTime(e.target.value)} required />
         </div>
 
         <div className="space-y-2">
@@ -159,7 +311,12 @@ export function MeetingForm() {
               required
             />
           ) : (
-            <Select value={location} onValueChange={setLocation} disabled={loadingLocations} required={!useCustomLocation}>
+            <Select
+              value={selectedLocationId}
+              onValueChange={setSelectedLocationId}
+              disabled={loadingLocations}
+              required={!useCustomLocation}
+            >
               <SelectTrigger id="location">
                 <SelectValue placeholder={loadingLocations ? "Loading..." : "Select location"} />
               </SelectTrigger>
@@ -220,14 +377,38 @@ export function MeetingForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="attendees">Number of Attendees</Label>
-          <Input id="attendees" type="number" placeholder="e.g., 5" required />
+          <Label htmlFor="attendees">Estimated Number of Attendees</Label>
+          <Input
+            id="attendees"
+            type="number"
+            placeholder="e.g., 5"
+            value={attendeeCount}
+            onChange={(e) => setAttendeeCount(e.target.value)}
+          />
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="estimated-cost">Estimated Cost (GHS)</Label>
-          <Input id="estimated-cost" type="number" placeholder="e.g., 1200" required />
+          <Input
+            id="estimated-cost"
+            type="number"
+            placeholder="e.g., 1200"
+            value={estimatedCost}
+            onChange={(e) => setEstimatedCost(e.target.value)}
+          />
         </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="attendee-names">Attendee Names</Label>
+        <Textarea
+          id="attendee-names"
+          placeholder="Enter attendee names separated by commas or new lines"
+          rows={3}
+          value={attendeeNames}
+          onChange={(e) => setAttendeeNames(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">Optional, but helps the approvals team prepare attendance lists.</p>
       </div>
 
       <div className="space-y-2">
@@ -236,6 +417,8 @@ export function MeetingForm() {
           id="meeting-purpose"
           placeholder="Describe the purpose of the meeting and key discussion points..."
           rows={4}
+          value={agenda}
+          onChange={(e) => setAgenda(e.target.value)}
           required
         />
       </div>
@@ -246,6 +429,8 @@ export function MeetingForm() {
           id="special-requirements"
           placeholder="Any special arrangements needed (refreshments, equipment, materials, etc.)..."
           rows={3}
+          value={specialRequirements}
+          onChange={(e) => setSpecialRequirements(e.target.value)}
         />
       </div>
 

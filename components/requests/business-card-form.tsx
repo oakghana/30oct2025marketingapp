@@ -30,7 +30,7 @@ export function BusinessCardForm() {
   const [useCustomUrgency, setUseCustomUrgency] = useState(false)
   const [customUrgency, setCustomUrgency] = useState("")
 
-  const [departments, setDepartments] = useState<Array<{ id: number; name: string }>>([])
+  const [departments, setDepartments] = useState<Array<{ id: number; department_name: string }>>([])
   const [loadingDepartments, setLoadingDepartments] = useState(true)
 
   useEffect(() => {
@@ -38,7 +38,11 @@ export function BusinessCardForm() {
       try {
         const response = await fetch("/api/lookup/departments")
         if (response.ok) {
-          setDepartments(await response.json())
+          const data = await response.json()
+          console.log("[BusinessCardForm] Fetched departments:", data)
+          setDepartments(Array.isArray(data) ? data : [])
+        } else {
+          console.error("[BusinessCardForm] Failed to fetch departments:", response.status)
         }
       } catch (error) {
         console.error("[v0] Error fetching departments:", error)
@@ -115,7 +119,7 @@ export function BusinessCardForm() {
                 )}
                 {departments.map((dept) => (
                   <SelectItem key={dept.id} value={dept.id.toString()}>
-                    {dept.name}
+                    {dept.department_name}
                   </SelectItem>
                 ))}
               </SelectContent>
