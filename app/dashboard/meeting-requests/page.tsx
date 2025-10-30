@@ -77,7 +77,7 @@ export default function MeetingRequestsPage() {
           <h1 className="text-3xl font-bold tracking-tight">Meeting Requests</h1>
           <p className="text-muted-foreground">Manage and track meeting requests</p>
         </div>
-        <Button onClick={() => router.push("/dashboard/marketing/meetings/new")}>
+        <Button onClick={() => router.push("/dashboard/meeting-requests/new")}>
           <Plus className="mr-2 h-4 w-4" />
           New Meeting Request
         </Button>
